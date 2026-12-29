@@ -1,6 +1,21 @@
-# StockSleep PC 서버
+# StockSleep | 미국 주식 실시간 급등락 감지 서버
 
-[Android 앱](../android/app/src/main/java/com/stocksleep/app) 한 대의 설정을 받아 미국 주식 체결을 감시하는 FastAPI 서버다. SQLite에 규칙과 감지 결과를 저장하고 발송이 필요한 이벤트만 Firebase Cloud Messaging으로 보낸다. [조건 판정과 전송 과정](../docs/architecture.md)에서 전체 흐름을 볼 수 있다.
+[StockSleep](../README.md)에서 “최근 5분 최고가에서 3% 빠지면 깨워 줘”라고 설정하면 PC가 한국투자증권 WebSocket으로 미국 정규장 체결가를 받아 조건을 확인한다.
+
+## 같은 11.40달러인데 언제 울려야 할까?
+
+자는 사이에 어디까지 올랐다가 내려왔느냐에 따라 다르다. 알람을 켠 뒤 다음과 같이 두 번 체결됐다고 하자.
+
+| 1분 전 체결가 | 지금 체결가 | 하락률 | 3% 급락 조건 |
+| ---: | ---: | ---: | --- |
+| 12.00달러 | 11.40달러 | 5% | 감지 |
+| 11.50달러 | 11.40달러 | 약 0.87% | 계속 감시 |
+
+그렇다고 장중 최고가를 계속 기억해 두면 한 시간에 걸쳐 서서히 빠진 종목에도 5분 급락 알람이 울릴 수 있다. 그래서 [새 체결이 들어올 때마다](stocksleep/movement.py) 직전 5분 안에 관측한 체결 중에서만 최고가를 찾는다. 그사이 시세 연결이 끊겼다면 재연결 후 첫 체결부터 기준을 다시 잡는다.
+
+[FastAPI](stocksleep/app.py)가 Android 앱에서 받은 조건을 등록하고, [SQLite 저장소](stocksleep/store.py)에 감지 결과와 발송할 이벤트를 함께 남긴다. 기상 알람과 일반 알림은 [Firebase Cloud Messaging](stocksleep/sender.py)으로 보내고, 기록 전용은 PC에만 남긴다.
+
+[체결부터 휴대폰 수신까지의 과정](../docs/architecture.md) · [한 종목에 조건 여러 개 등록하기](../docs/grouped-alarms.md)
 
 ## 외부 계정 없이 검사하기
 

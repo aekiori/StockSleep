@@ -1,68 +1,101 @@
-# StockSleep
+# StockSleep | 미국 주식 실시간 급등락 알람 앱
 
-**미국 주식이 지정한 가격에 닿거나 급등·급락하면 잠든 사용자를 깨우는 Android 앱입니다.** 밤새 PC가 체결을 관측하고, 아침에는 어떤 조건이 먼저 맞았고 알림이 어디까지 전달됐는지 보여 줍니다.
+<img align="right" width="136" src="docs/images/stocksleep.png" alt="StockSleep 초승달과 주가 차트 로고">
 
-**0.6.0** · Kotlin · Jetpack Compose · Python · FastAPI · SQLite · Firebase Cloud Messaging · TypeScript
+미국 주식시장은 새벽에도 한창이고, 나는 잠을 자야 한다.
+
+그렇다고 자는 사이에 악재가 터질까 봐 매일 밤을 새워 가며 차트만 들여다보고 있을 수가... 있긴 한데, 이거 굉장히 피곤하다.<br>
+할 짓이 못 된다.
+
+흔히들 속된 말로 ‘개잡주’라고 부르는 미국 중소형주 중에는 악재가 터지면 몇 분 만에 수십 퍼센트씩 빠지는 종목도 있다. 자고 일어나서야 급락한 걸 알게 되면 이미 늦었다. 일단 몇 퍼센트라도 빠졌을 때 깨서 무슨 일이 터졌는지 직접 확인하고 빠르게 대응하고 싶었다.
+
+그런데 자고 있는 사람한테 주가가 떨어졌다고 푸시 알림 하나 보내 봐야 못 깬다. 아침에 일어나서 확인하는 건 매한가지.
+
+> **“최근 5분 동안의 최고가에서 3% 이상 떨어지면 깨워 줘.”**
+
+그래서 **StockSleep**을 만들었다. 개인 PC에서 실행하는 서버가 실시간으로 시세를 확인하다가 설정한 조건이 맞으면 Android 앱에서 알람이 울린다. 아침에 일어날 때 쓰는 기상 알람처럼, **내가 일어나서 직접 끌 때까지.**
+
+## 실제로 써 보니
+
+한번은 내가 투자하던 미국 배터리 관련 종목이 장 시작 후 **1분 만에 4%** 빠졌다. 급락 알람을 받고 바로 상황을 확인해 대응했다.
+
+그러고 나서 수십 분 사이에 주가가 **약 9% 더 빠졌다.** 그만큼의 추가 하락을 피하고 저점에서 다시 매수할 수 있었다.
+
+[당시 매매 과정 한눈에 보기](docs/images/case.png)
+
+## 자는 사이에 주가가 어디까지 오를 줄 알고?
+
+10달러까지 떨어지면 깨워 달라고 알람을 걸어 놓고 잤다고 하자. 자는 사이에 12달러까지 올랐다가 5분 만에 11.40달러로 떨어졌다. 고점에서 벌써 5%가 빠졌는데 10달러까지는 아직 한참 남았다.
+
+그래서 주가가 오르면 알람의 기준이 되는 가격도 같이 올라가도록 했다. **최근 5분 최고가 대비 3% 하락**으로 걸어 뒀다면, 최고가가 12달러일 때 11.64달러 이하로 체결되는 순간 감지한다. 1분 만에 3%가 빠졌으면 5분을 다 기다릴 이유도 없다.
+
+반대로 급등은 최근 저점에서 얼마나 올랐는지 본다. 같은 종목에 급등이랑 급락을 따로 등록하다 보니 종목도 두 번 입력하고 알람도 두 번 켜야 했다. 그래서 조건만 한 줄씩 더 넣을 수 있게 했다.
+
+- 최근 1분 최고가에서 3% 이상 하락
+- 최근 10분 최고가에서 5% 이상 하락
+- 10달러 이하 도달
+
+이렇게 묶어 두면 **가장 먼저 맞은 조건으로 한 번만** 울린다. 한 체결에서 여러 조건이 동시에 맞으면 위에 있는 조건이 우선이다. 한 묶음에 최대 8개까지 넣을 수 있다.
+
+## 정작 깨어 있는 나한테도 안 들렸다
+
+처음 휴대폰으로 알람을 보내 봤을 때 화면에는 분명히 알람이 울리고 있었다. 재생 기록도 남아 있었다. 그런데 소리가 안 들렸다. 확인해 보니 휴대폰 알람 음량이 15단계 중 1이었다.
+
+그래서 **기상 알람**을 선택하면 원래 음량을 저장해 두고, 알람 음량을 최대로 올려 소리와 진동을 반복한다. 직접 끄면 기존 음량으로 돌려놓는다. 자다가 깨서 확인할 정도까지는 아니면 **일반 알림**을 받거나 PC에 **기록만** 남길 수도 있다.
+
+## 아침까지 한 번도 안 울렸다면
+
+주가가 그만큼 안 빠진 건지, 자는 사이에 시세가 끊긴 건지 궁금했다.
+
+자기 전에는 **취침 점검**에서 종목별 마지막 체결 시각과 PC 연결 상태, 휴대폰 알람 권한을 확인한다. 일어나면 **아침 리포트**에서 밤사이 관측한 고가와 저가, 먼저 맞은 조건, 알람 전달 내역을 본다. 시세가 끊겨 확인할 수 없었던 시간도 따로 남긴다.
 
 <p align="center">
-  <a href="docs/images/home.png"><img src="docs/images/home.png" height="500" alt="내 알람에서 감시 상태와 조건 묶음 확인"></a>
-  <a href="docs/images/narroweditor.png"><img src="docs/images/narroweditor.png" height="500" alt="다크 모드에서 1분 급등과 급락을 한 알람에 등록"></a>
-  <a href="docs/images/morning.png"><img src="docs/images/morning.png" height="500" alt="아침 리포트에서 감지한 조건과 알림 전달 내역 확인"></a>
+  <a href="docs/images/grouped-alarms.png"><img width="46%" src="docs/images/grouped-alarms.png" alt="1분 급등과 급락을 한 묶음으로 등록하고 알림 방식을 고르는 화면"></a>
+  <a href="docs/images/night-report.png"><img width="46%" src="docs/images/night-report.png" alt="취침 전 연결 상태와 아침 리포트의 시세 수신 공백을 확인하는 화면"></a>
 </p>
 
-<p align="center">내 알람 · 조건 편집 · 아침 리포트<br>앱의 Compose 화면에 가상 데이터를 넣어 렌더링한 예시입니다.</p>
+<p align="center">예시 데이터로 구성한 앱 화면</p>
 
-## 양방향 변동을 알람 하나로
+[내 알람](docs/images/home.png) · [전체 편집 화면](docs/images/editor.png) · [큰 글씨와 다크 모드](docs/images/narroweditor.png) · [아침 리포트](docs/images/morning.png)
 
-“최근 1분 최저가보다 1% 오르거나, 최근 1분 최고가보다 1% 내리면 한 번만 알려 줘.”
+## 개발 과정
 
-종목을 한 번 입력하고 **조건 한 줄 추가**를 누르면 반대 방향 조건이 자동으로 채워집니다. 목표가와 시간 구간을 섞어 최대 8줄까지 등록할 수 있습니다. 가장 먼저 충족한 조건으로 한 번만 발동하고, 같은 체결에서 여러 줄이 맞으면 위쪽 줄을 선택합니다.
+개인 프로젝트로 기획부터 PC 서버와 Android 앱 개발까지 직접 맡았다.
 
-| 사용자가 할 수 있는 일 | 구현 방식 |
-| --- | --- |
-| 중요한 변동에만 잠에서 깨기 | 묶음마다 기상 알람, 일반 알림, PC 기록 전용 중 하나를 선택합니다. 기상 알람은 직접 끌 때까지 최대 알람 음량으로 반복됩니다. |
-| 자기 전에 연결 상태 확인하기 | 서버 상태와 개별 규칙의 동기화 시각을 함께 검사합니다. 확인이 오래됐거나 실패한 경우 앱에 구분해 표시합니다. |
-| 지난 기록으로 조건 점검하기 | PC에 쌓인 최근 20거래일의 관측 자료를 재생해 날짜별로 먼저 맞는 조건을 확인합니다. 자료가 부족한 구간을 따로 표시합니다. |
-| 아침에 전달 과정 확인하기 | 조건별 최대 변동, 감지 번호, 관측 공백과 함께 서버 감지부터 기기 수신 확인까지의 이력을 보여 줍니다. |
-
-[전체 편집 화면](docs/images/editor.png) · [조건 묶음의 사용법과 요청 예시](docs/grouped-alarms.md) · [체결부터 알림까지의 설계](docs/architecture.md)
-
-## 구현에서 중요했던 점
-
-- **한 번 켠 알람이 중복으로 울리지 않도록** PC는 발동한 조건과 활성화 종료, 전송 대기 항목을 같은 SQLite 트랜잭션에 저장합니다. 폰도 규칙 버전과 활성화 ID, 가격 근거, 만료 시각을 확인합니다.
-- **끊긴 시세를 이어 붙이지 않도록** 재연결 후 변동률 기준을 새로 잡습니다. 공백 중 발생한 변동은 놓칠 수 있으므로 리포트에 관측 범위를 함께 표시합니다.
-- **전송 실패 지점을 찾을 수 있도록** 푸시 서비스 접수, 기기 수신, 재생 시작, 직접 해제를 각각 기록합니다. 기기 수신만으로 실제 재생을 확정하지 않습니다.
-
-| 구성 | 소스에서 살펴볼 부분 |
-| --- | --- |
-| Android 앱 | [조건 편집](android/app/src/main/java/com/stocksleep/app/ui/EditorScreen.kt) · [기기 동기화](android/app/src/main/java/com/stocksleep/app/network/SyncEngine.kt) · [알람 서비스](android/app/src/main/java/com/stocksleep/app/alarm/AlarmService.kt) |
-| PC 서버 | [실시간 체결](server/stocksleep/kis.py) · [변동률 계산](server/stocksleep/movement.py) · [SQLite 저장](server/stocksleep/store.py) · [아침 리포트](server/stocksleep/night_report.py) |
-| 선택형 HTTPS 중계 | [TypeScript 요청 처리](sites/stocksleep-bridge/lib/relay.ts) · [D1 스키마](sites/stocksleep-bridge/db/schema.ts) · [전송 대기열 검사](sites/stocksleep-bridge/tests/relay.test.mjs) |
-
-## 검증 범위
-
-공개 소스만 따로 꺼내 시세 키와 Firebase 프로젝트 설정 없이 확인했습니다.
-
-| 대상 | 결과 | 확인한 동작 |
+| 시기 | 만들면서 해결한 문제 | 관련 코드 |
 | --- | --- | --- |
-| Python 서버 | 706개 통과 | 동시 체결, 저장 실패와 재시도, 관측 공백, 전송과 리포트 |
-| Android | JVM 165개 통과 | 조건 편집, 저장, 동기화, 이벤트 검증. 디버그 APK 빌드 성공, Lint 오류 0개·경고 7개 |
-| 중계 | 32개 통과 | 실제 SQLite에서 명령 만료, 중복 요청, 동시 등록, 트랜잭션 복구 |
+| 2026.10 | 휴대폰이 잠겨 있어도 알람을 울리고, 직접 끄면 이전 음량으로 복구 | [Kotlin 알람 서비스](android/app/src/main/java/com/stocksleep/app/alarm/AlarmService.kt) · [음량 제어](android/app/src/main/java/com/stocksleep/app/alarm/MaximumAlarmVolume.kt) |
+| 2026.12 | 한국투자증권 Open API의 WebSocket으로 미국 정규장 체결가를 받아 최근 고점과 저점 대비 등락률 계산 | [시세 수집](server/stocksleep/kis.py) · [변동률 계산](server/stocksleep/movement.py) |
+| 2026.12 | 여러 조건을 한 알람으로 묶고, 밤사이의 변동과 시세가 끊긴 구간을 기록 | [Compose 편집 화면](android/app/src/main/java/com/stocksleep/app/ui/EditorScreen.kt) · [조건 판정](server/stocksleep/conditions.py) · [아침 리포트](server/stocksleep/night_report.py) |
 
-별도의 **Galaxy S24+ 실기 검사**에서는 기존 0.5.1 데이터와 알람 이력을 유지한 채 0.6.0으로 업데이트했습니다. 급등과 급락을 한 카드로 저장하고 PC에 한 묶음으로 반영된 뒤 삭제까지 동기화되는 것을 확인했습니다. 기록 전용 무음 검사였으며, 이 버전의 실시간 야간 수신과 기상 알람 재생은 여기서 검증하지 않았습니다.
+### 이미 확인한 급락에 또 깨지 않도록
 
-## 직접 실행하기
+알람을 받고 일어나 상황을 확인한 뒤, 같은 조건으로 알람을 다시 켜고 잤다고 하자. 아까 보낸 신호가 뒤늦게 도착해 또 깨우면 곤란하다.
 
-각 명령은 저장소 루트에서 시작합니다. 앱은 Android 9 이상을 지원합니다. 검증에는 JDK 17, Android SDK 36, Build Tools 36.0.0, Gradle 8.13, Python 3.12, Node.js 24를 사용했습니다.
+그래서 같은 종목에 똑같은 조건을 걸어도 **알람을 켤 때마다 새 식별자**를 부여한다. [PC 서버](server/stocksleep/store.py)는 먼저 맞은 조건과 발동 처리, 발송 대기 항목을 SQLite 트랜잭션 하나에 저장한다. [Android 앱](android/app/src/main/java/com/stocksleep/app/core/Models.kt)은 Firebase Cloud Messaging으로 받은 신호가 지금 켜 둔 알람에 해당하는지, 이미 처리한 신호인지 확인한다.
 
-**Android 디버그 빌드와 JVM 테스트** · PowerShell
+[전체 구성도와 처리 과정](docs/architecture.md) · [여러 조건을 한 번에 등록하는 API](docs/grouped-alarms.md) · [취침 기록과 최근 20거래일 미리 보기](docs/night-contract.md) · [선택형 HTTPS 중계](sites/stocksleep-bridge/lib/relay.ts)
+
+## 직접 실행해 보기
+
+현재 버전은 **0.6.0**이다. 개인 PC 한 대와 Android 9 이상 휴대폰 한 대를 연결해 사용한다. 미국 정규장을 감시하는 동안에는 PC 서버를 켜 둬야 한다. StockSleep은 조건이 맞으면 알려 주는 데까지 맡고, 매매는 직접 한다.
+
+시세 키와 Firebase 설정 없이도 앱을 빌드하고 서버의 조건 판정과 중계 동작을 확인할 수 있다. 아래 명령은 각각 저장소 루트에서 시작한다.
+
+<details>
+<summary><strong>Android 앱 빌드</strong> · JDK 17 / Android SDK 36 / Build Tools 36.0.0 / Gradle 8.13</summary>
 
 ```powershell
 cd android
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-**서버 테스트** · PowerShell
+`android/app/google-services.json`이 없으면 푸시 수신이 설정되지 않은 상태로 빌드된다.
+
+</details>
+
+<details>
+<summary><strong>PC 서버</strong> · Python 3.12 / FastAPI / SQLite</summary>
 
 ```powershell
 cd server
@@ -71,15 +104,17 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-**중계 테스트** · Node.js 24
+[서버 실행 방법과 설정](server/README.md)에서 로컬 API를 여는 방법을 확인할 수 있다.
+
+</details>
+
+<details>
+<summary><strong>선택형 중계</strong> · TypeScript / Node.js 24</summary>
 
 ```sh
 node --experimental-strip-types --test --test-isolation=none sites/stocksleep-bridge/tests/relay.test.mjs
 ```
 
-## 실제 사용 범위
+</details>
 
-- 개인용 Android 기기 한 대와 실행 중인 PC 서버 한 대를 전제로 합니다. 실시간 감시 대상은 미국 정규장입니다. 주문 기능은 없습니다.
-- 실제 푸시에는 본인의 Firebase 프로젝트와 시세 접근 권한이 필요합니다. `google-services.json`이 없으면 앱은 FCM 미설정 상태로 빌드됩니다. 중계 호스팅 설정과 운영 데이터도 별도로 관리합니다.
-- 한국투자증권 실시간 어댑터는 평문 WebSocket을 사용해 기본값에서 차단됩니다. 실제 연결 전 [서버 설정과 제약](server/README.md)을 확인하세요.
-- 감시와 전달은 시세 공급, PC 가동 상태, 네트워크와 Android 권한에 영향을 받습니다. [취침 기록과 리포트 규격](docs/night-contract.md)에 누락 구간과 전달 상태의 처리 방법이 정리되어 있습니다.
+실시간 감시와 푸시를 사용하려면 시세 접근 권한과 본인의 Firebase 프로젝트가 필요하다. 한국투자증권 실시간 어댑터는 평문 WebSocket을 사용해 기본 설정에서 차단된다. 연결 전 [서버 설정과 제약](server/README.md#운영-구성)을 확인해야 한다.
