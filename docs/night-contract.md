@@ -1,8 +1,28 @@
-# StockSleep 0.5.0 개발 규격
+# StockSleep 0.6.0 · 취침 기록과 아침 리포트
 
-개인용 미국 정규장 한 대를 대상으로 한다. 기본 화면은 내 알람이다. 아래 응답 예시는 형식 설명용 합성값이다. 실제 검증은 별도 결과 기록을 따른다.
+개인 PC 한 대와 Android 휴대폰 한 대로 미국 정규장을 감시한다. PC가 유효한 체결을 기록하고, 앱은 아침에 종목별 관측 결과와 휴대폰의 알림 수신 기록을 함께 보여 준다.
 
-## 0.5.0 판정과 보존
+## 화면에 쓰인 하룻밤
+
+[편집 화면](images/editor.png)에서 TAOP에 [세 조건](grouped-alarms.md#등록과-감지)을 걸고 일반 알림을 선택했다. [아침 리포트](images/morning.png)는 아래 가상 체결 7건을 재생한 결과다. 모든 시각은 한국 시간이고, 가격은 미국 달러다.
+
+| 날짜 | 시각 | 체결가 | 관측 결과 |
+| --- | --- | ---: | --- |
+| 12월 28일 | 23:30:10 | 0.2500 | 정규장 개장 후 첫 관측 |
+| 12월 28일 | 23:30:30 | 0.2520 | 20초 동안 0.8% 상승해 1%에 미달 |
+| 12월 28일 | 23:39:59 | 0.2600 | 23:40 취침 점검에서 확인한 마지막 체결 |
+| 12월 29일 | 01:58:24 | 0.2600 | 시세 연결이 끊기기 전 마지막 수신 |
+| 12월 29일 | 01:58:35 | 0.2600 | 복구 후 첫 수신. 여기서부터 기준을 다시 잡음 |
+| 12월 29일 | 02:14:15 | 0.3000 | 직전 체결과 1분 넘게 떨어져 있어 급등 조건은 발동하지 않음 |
+| 12월 29일 | 02:14:45 | 0.2967 | 30초 전 고점에서 1.1% 하락해 2번 조건 발동 |
+
+- **기록 시간**은 2026년 12월 28일 23:30:00부터 다음 날 06:00:10까지 6시간 30분 10초다. **정규장 구간**은 06:00:00에 끝나므로 6시간 30분이다.
+- **공백 11초**는 마지막 체결 수신부터 복구 후 첫 유효 체결 수신까지의 구간이다. PC는 01:58:25에 연결 단절을 확인했다. 그 사이에 조건이 맞았는지는 알 수 없다. 연결이 정상일 때 체결이 뜸하다는 이유만으로 이 시간을 공백으로 합산하지 않는다.
+- **알림 전달**은 체결 후 250ms에 PC 감지, 409ms에 FCM 접수, 701ms에 폰 수신, 1,007ms에 PC가 수신 응답을 확인한 것으로 가정했다. 전송 속도를 측정한 값은 아니다.
+
+[예시 데이터 전체 보기](examples/taop-night.json)에는 입력으로 쓴 체결 시각과 가격(`ticks_kst`), 폰의 로컬 수신 시각(`phone_received_at`), 등록 요청(`rule`)과 각 API 응답(`start`, `report`, `context`, `simulation`)이 들어 있다. 각 응답은 독립된 JSON 객체다. 운영 형식으로 화면을 그리기 위해 `is_test`는 false로 두었다. 시세와 연결 상태, 절전 방지, 전달 시각은 모두 예시이며 실기기에는 발송하지 않았다.
+
+## 판정과 보존
 
 - 푸시 불가 시 현재 유효한 기상·일반 알림이 있으면 기록 전용으로 우회하지 않는다. 늦은 체결의 경우 체결 당시 이미 등록됐고 해당 시간대에 유효했던 규칙도 보호한다. 시간대는 시작 포함, 종료 제외다. 새 취침 기록에는 이미 만료된 규칙을 추가하지 않는다. 앞으로 시작하는 규칙은 미리 구독할 수 있다. 취침 중 발동한 종목은 기존처럼 명시적으로 끄거나 삭제하지 않은 한 기록을 이어 간다.
 - 폰에서는 수신·해제 ACK를 규칙 전송보다 먼저 처리한다. 시작·재시도·주기적 대조·수동 새로고침 시 기존 전체 목록을 확인한다. 같은 연결과 같은 활성화의 응답만 반영한다. 서버에서 사라진 활성 규칙은 사용자의 재확인 없이 다시 켜지 않는다.
@@ -11,38 +31,29 @@
 
 ## 기기 요청
 
-기존 HTTPS 중계의 인증된 `PUT /v1/devices/{device_id}`에서 기존 토큰 등록 형식과 **배타적**으로 아래 JSON을 보낸다. 등록 토큰은 변경하지 않는다. 응답은 포장 없이 예시 형태다. 모든 시각은 UTC epoch ms 정수, 기간은 필드명 단위, 금액·비율은 십진 문자열이다. 알 수 없는 값은 null이다. 새 서버에서만 지원한다.
+기존 HTTPS 중계의 인증된 `PUT /v1/devices/{device_id}`에서 기존 토큰 등록 형식과 **배타적**으로 아래 JSON을 보낸다. 등록 토큰은 변경하지 않는다. 각 요청의 응답은 별도 포장 없이 반환한다. API 시각은 UTC epoch ms 정수, 기간은 필드명 단위, 금액·비율은 십진 문자열이다. 알 수 없는 값은 null이다. 새 서버에서만 지원한다.
 
 - `{"night":{"op":"rule_batch","rule_ids":["rule-1","rule-2"]}}`는 [규칙 대조용 읽기 요청](architecture.md#폰-api)이다. 중복 없는 ID 1~32개를 받는다. PC는 등록 토큰·활성화·취침 기록을 변경하지 않는다. 폰은 요청한 ID가 각각 규칙이나 누락 목록 중 한 곳에 한 번씩 포함됐는지 검사한다. 일부 응답이 빠지면 전체 대조가 실패한다.
-- `{"night":{"op":"status"}}`와 `{"night":{"op":"start","session_id":"<UUID>"}}`, `{"night":{"op":"stop","session_id":"<같은 UUID>"}}`는 아래 상태를 돌려준다. 신규 시작마다 새 UUID를 만들고 응답 유실 시 동일 ID로 재시도한다. 이미 끝난 동일 ID는 다시 시작하지 않는다. 다른 활성 ID가 있을 때 시작·종료 충돌은 409다. 시작은 감시 규칙을 변경하지 않는다. 폰에서 일반 동기화를 끝내고 활성 규칙이 있을 때 요청한다. PC 관측 세션은 최대 12시간이며 정규장 종료 후 자동 종료를 우선한다. 끝나도 기존 알람은 그대로다.
+- `{"night":{"op":"status"}}`는 최근 세션 상태를 돌려준다. 취침 기록을 시작하려면 폰에서 먼저 동기화를 마치고 활성 규칙이 있는지 확인한다. `{"night":{"op":"start","session_id":"2dfec6d3-64a8-4bdd-9e30-1c56683eb41d"}}`처럼 시작할 때마다 새 UUID를 만들고 응답이 유실되면 동일한 ID로 재시도한다. 이미 끝난 기록은 같은 ID로 다시 시작하지 않는다. 진행 중인 세션이 있는데 새 ID로 시작하면 409를 반환한다.
 
-```json
-{"active":true,"session_id":"…","started_at":1,"ends_at":2,"ended_at":null,"sleep_prevented":true,"sleep_status":"active","checked_at":1,"is_test":false}
-```
+- 직접 종료하려면 `{"night":{"op":"stop","session_id":"2dfec6d3-64a8-4bdd-9e30-1c56683eb41d"}}`처럼 시작할 때 쓴 ID를 보낸다. 세션을 찾을 수 없으면 409를 반환한다. 자동 종료는 최대 12시간 이내이며, 그보다 이른 정규장 마감이 있으면 마감 10초 뒤에 기록을 끝낸다. 취침 기록을 시작하거나 끝내도 알람 설정은 그대로다.
+
+  위 예시의 `start` 응답에서 `started_at`은 1798468200000, `ends_at`은 1798491610000이다. 취침 점검에는 예정 종료 시각이 12월 29일 06:00:10으로 표시된다.
 
 - `sleep_status` 값은 active, inactive, unsupported, failed, test 중 하나다. 세션이 아직 없으면 active=false, session_id와 관련 시각은 null이다. 실제 감시 판정은 별도로 `GET /health`의 provider.symbols, delivery, relay와 각 규칙 응답을 사용한다. 폰의 장기 장애 알림은 이 경로를 이용한다.
 - `{"night":{"op":"report"}}`는 최근 세션을 보여준다. 같은 요청에 session_id를 지정할 수 있다. 세션이 없으면 session_id=null, 목록은 비어 있다. elapsed_ms는 세션 경과 시간, gap_ms는 확인된 공백 구간의 합집합이다. 마지막 체결에서 재수신까지는 누락 가능 구간이다. 미확인과 0을 구분한다. active, started_at, ended_at, ends_at, session_id, is_test도 위와 같다.
 
-```json
-{"active":false,"session_id":"…","started_at":1,"ends_at":2,"ended_at":2,"is_test":false,"elapsed_ms":1,"gap_ms":0,"gap_count":0,"truncated":false,
-"rules":[{"rule_id":"x","symbol":"TSLA","direction":"fall","window_minutes":5,"change_percent":"3","action":"ring","low":"100","high":"110","max_move_percent":"2.87","samples":381,"partial":true,"triggered":false}],
-"gaps":[{"symbol":"TSLA","started_at":1,"ended_at":2,"reason":"stream_disconnected"}],
-"events":[{"event_id":"id","rule_id":"x","symbol":"TSLA","action":"ring","trigger_price":"101","market_event_time":1,"detected_at":2,"fcm_accepted_at":3,"received_at":4,"playback_requested_at":5,"playback_failed_at":null,"dismissed_at":6,"delivery_status":"accepted"}]}
-```
+  예시의 `report`에는 `gap_count=1`, `gap_ms=11000`과 공백 한 건이 함께 있다. 규칙은 `triggered=true`, 처음 맞은 줄은 `condition_index=2`다. 기기 응답을 확인했으므로 `delivery_status`는 `acknowledged`다.
 
-보고서 규칙에는 원본 target_price, window_minutes, change_percent, options를 해당할 때만 포함한다. ACK 시각은 PC가 확인한 시각으로 네트워크 지연이 포함된다. 일반 알림과 기록에는 재생이 없다. 부분 집계나 공백 중에는 도달하지 않았다고 확정할 수 없다.
+단일 규칙에는 target_price, window_minutes, change_percent, options를 해당할 때만 포함한다. 묶음은 conditions와 같은 순서로 각 줄의 최대 변동률을 max_moves에 담고, 목표가 줄에는 null을 둔다. ACK 시각은 PC가 확인한 시각으로 네트워크 지연이 포함된다. 일반 알림과 기록에는 재생이 없다. 부분 집계나 공백 중에는 도달하지 않았다고 확정할 수 없다.
 
-- `{"night":{"op":"context","event_id":"<실제 이벤트 ID>"}}`는 해당 이벤트 체결 시점까지의 관측치를 사용한다. 오디오 시작과 동기화하지 않는다. points는 오래된 순의 [epoch_ms,가격문자열] 쌍이다. 비교는 5분 전 기준이며 유효 표본이 없거나 공백이 있으면 null이다. volume_multiple은 최근 5분 거래량을 직전 5분과 비교한 값이다.
+- `{"night":{"op":"context","event_id":"bae7c86c-81a8-471c-8fc5-17e9da21e816"}}`는 해당 이벤트 체결 시점까지의 관측치를 사용한다. 오디오 시작과 동기화하지 않는다. points는 오래된 순의 [epoch_ms,가격문자열] 쌍이다. 비교는 5분 전 기준이며 유효 표본이 없거나 공백이 있으면 null이다. volume_multiple은 최근 5분 거래량을 직전 5분과 비교한 값이다.
 
-```json
-{"event_id":"id","symbol":"TSLA","as_of":2,"points":[[1,"100"],[2,"101"]],"change_percent":"1","volume_multiple":"2.15","partial":false,"peers":[{"symbol":"QQQ","change_percent":"-0.48","as_of":2}]}
-```
+  예시의 `context`는 체결 시각 1798478085000을 기준으로 30초 간격의 두 점을 반환한다. 1분 급락을 판정할 수 있지만 5분 전 비교값과 10분간 거래량 자료가 부족하므로 `change_percent`와 `volume_multiple`은 모두 null이다.
 
-- `{"night":{"op":"simulate","rule":{...},"days":20}}`의 rule은 저장 전 RuleWrite의 symbol, direction, 해당 조건 필드 및 options만 있으면 된다. currency, version, activation_id, enabled, deleted도 허용하되 실제 등록이나 발송은 절대 하지 않는다. 최근 종료된 정규장 최대 20일 전체를 반환한다. 미국 동부 날짜로 하루마다 한 번 활성화하고, 시간 제한은 거래일에 맞춰 같은 현지 시각으로 옮긴다. 행마다 첫 감지로 계산한다. 데이터 없는 날을 미발동 일수로 합치지 않는다. 계산이 길면 `{"pending":true,"job_id":"..."}`를 반환하며 같은 기기에서 `{"night":{"op":"result","job_id":"..."}}`로 2초 이상 간격을 두고 확인한다. 작업 만료 시 404다.
+- 최근 20거래일을 미리 보려면 `night.op`를 `simulate`, `night.days`를 20으로 두고 `night.rule`에 [등록 예시](grouped-alarms.md#등록과-감지)의 JSON 객체를 넣는다. symbol, direction, 해당 조건 필드 및 options만 있으면 된다. currency, version, activation_id, enabled, deleted도 허용한다. 규칙을 등록하거나 알림을 보내지는 않는다. 미국 동부 날짜로 하루마다 한 번 활성화하고, 시간 제한은 거래일에 맞춰 같은 현지 시각으로 옮긴다. 하루에 여러 조건이 맞더라도 가장 먼저 감지된 한 줄만 센다. 데이터 없는 날을 미발동 일수로 합치지 않는다. 응답에서 `pending`이 true이면 같은 기기에서 `night.op`를 `result`로 바꾸고 응답의 `job_id`를 `night.job_id`에 넣어 2초 이상 간격을 두고 확인한다. 작업 만료 시 404다.
 
-```json
-{"pending":false,"symbol":"TSLA","requested_days":20,"observed_days":2,"complete_days":0,"triggered_days":1,"partial_days":2,"missing_days":18,"peak_hour_et":10,"days":[{"date":"2026-12-22","samples":2,"partial":true,"triggered":true,"first_at":1}],"alternatives":[{"change_percent":"3","triggered_days":1},{"change_percent":"4","triggered_days":0}]}
-```
+  예시의 `simulation`은 미국 동부 날짜로 2026년 12월 28일에 2번 조건이 처음 맞았다고 표시한다. 한국에서는 12월 29일 새벽이다. 20거래일 중 1일은 부분 관측했고 19일은 자료가 없다. 관측한 1일에만 발동을 확인했다.
 
 ## 알람 규격
 
@@ -62,7 +73,7 @@
 - 취침 중에는 비교 지표로 QQQ도 구독한다. 분석 차트는 발동 시점까지 해당 종목에서 관측한 최대 10분을 5초 구간으로 표시하며, 각 구간의 마지막 관측값을 사용한다. 가격 변동률은 5분 전을 기준으로 한다. 공백을 건너뛰거나 뒤늦은 체결을 과거 그래프에 소급하지 않는다.
 - 기록 중 PC 프로세스가 종료되면 재시작 때 마지막 관측 상태를 기준으로 누락 가능 구간을 연다. 구독 응답만으로 이 구간을 닫지 않는다. 시세가 복구되면 첫 유효 체결로 닫는다. 공백 시간은 정규장 안에서 중복 구간을 합친 값이다. 관찰한 시간만으로 미국 전체 시장의 체결이 빠짐없이 전달됐다고 단정할 수 없다.
 - 알람이 울리면 앱이 로컬 수신·재생 요청·재생 시작·사용자 해제 시각을 보존한다. 아침 리포트에서 해당 이벤트를 찾으면 폰 기록을 함께 표시한다. PC의 ACK 시각은 통신 지연의 영향을 받는다. 실제 청취는 사용자만 확인할 수 있다.
-- 시뮬레이션은 저장한 유효 체결을 같은 판정 엔진의 독립 메모리 DB에서 순서대로 재생한다. 실제 발송과 운영 DB 변경은 없다. 거래일별 첫 발동을 세고 변동률 조건에는 1, 2%포인트 높은 비교값도 계산한다. 직전 종가를 확보하지 못한 날의 개장 갭 결과는 부분 관측이다. 20거래일 이전부터 모든 종목의 시세가 자동으로 제공되는 것은 아니다.
+- 시뮬레이션은 저장한 유효 체결을 같은 판정 엔진의 독립 메모리 DB에서 순서대로 재생한다. 실제 발송과 운영 DB 변경은 없다. 거래일별 첫 발동을 세고 단일 변동률 조건에는 유효한 범위에서 1, 2%포인트 높은 비교값도 계산한다. 직전 종가를 확보하지 못한 날의 개장 갭 결과는 부분 관측이다. 20거래일 이전부터 모든 종목의 시세가 자동으로 제공되는 것은 아니다.
 
 ## 선택형 공시 조회
 

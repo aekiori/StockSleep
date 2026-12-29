@@ -1,0 +1,342 @@
+{
+  "note": "TAOP 가상 체결과 모의 전달 시각을 사용한 StockSleep 0.6.0 화면 예시. is_test=false는 운영 형식을 뜻한다. 시세 연결과 절전 방지 상태도 가정했으며 실제 푸시는 보내지 않았다.",
+  "ticks_kst": [
+    [
+      "2026-12-28T23:30:10+09:00",
+      "0.2500"
+    ],
+    [
+      "2026-12-28T23:30:30+09:00",
+      "0.2520"
+    ],
+    [
+      "2026-12-28T23:39:59+09:00",
+      "0.2600"
+    ],
+    [
+      "2026-12-29T01:58:24+09:00",
+      "0.2600"
+    ],
+    [
+      "2026-12-29T01:58:35+09:00",
+      "0.2600"
+    ],
+    [
+      "2026-12-29T02:14:15+09:00",
+      "0.3000"
+    ],
+    [
+      "2026-12-29T02:14:45+09:00",
+      "0.2967"
+    ]
+  ],
+  "phone_received_at": 1798478085701,
+  "rule": {
+    "symbol": "TAOP",
+    "currency": "USD",
+    "direction": "any",
+    "conditions": [
+      {
+        "direction": "rise",
+        "window_minutes": 1,
+        "change_percent": "1"
+      },
+      {
+        "direction": "fall",
+        "window_minutes": 1,
+        "change_percent": "1"
+      },
+      {
+        "direction": "gte",
+        "target_price": "0.35"
+      }
+    ],
+    "version": 1,
+    "activation_id": "example-new-activation",
+    "enabled": true,
+    "deleted": false,
+    "options": {
+      "action": "notify"
+    }
+  },
+  "start": {
+    "checked_at": 1798468200000,
+    "is_test": false,
+    "sleep_status": "active",
+    "sleep_prevented": true,
+    "active": true,
+    "session_id": "2dfec6d3-64a8-4bdd-9e30-1c56683eb41d",
+    "started_at": 1798468200000,
+    "ends_at": 1798491610000,
+    "ended_at": null,
+    "archive_error": false,
+    "journal_error": false
+  },
+  "report": {
+    "checked_at": 1798491610001,
+    "is_test": false,
+    "sleep_status": "active",
+    "sleep_prevented": true,
+    "active": false,
+    "session_id": "2dfec6d3-64a8-4bdd-9e30-1c56683eb41d",
+    "started_at": 1798468200000,
+    "ends_at": 1798491610000,
+    "ended_at": 1798491610000,
+    "archive_error": false,
+    "journal_error": false,
+    "elapsed_ms": 23410000,
+    "gap_count": 1,
+    "gap_ms": 11000,
+    "truncated": false,
+    "rules": [
+      {
+        "symbol": "TAOP",
+        "direction": "any",
+        "options": {
+          "action": "notify"
+        },
+        "low": "0.2500",
+        "high": "0.3000",
+        "samples": 7,
+        "max_move_percent": null,
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          },
+          {
+            "direction": "gte",
+            "target_price": "0.35"
+          }
+        ],
+        "max_moves": [
+          "0.8",
+          "1.1",
+          null
+        ],
+        "condition_index": 2,
+        "rule_id": "alarm",
+        "activation_id": "example-new-activation",
+        "action": "notify",
+        "triggered": true,
+        "partial": true,
+        "from_at": 1798468200000,
+        "until_at": 1798491610000,
+        "retired_at": null
+      }
+    ],
+    "events": [
+      {
+        "event_id": "bae7c86c-81a8-471c-8fc5-17e9da21e816",
+        "rule_id": "alarm",
+        "symbol": "TAOP",
+        "trigger_price": "0.2967",
+        "market_event_time": 1798478085000,
+        "detected_at": 1798478085250,
+        "condition_index": 2,
+        "received_at": 1798478086007,
+        "playback_requested_at": null,
+        "playback_failed_at": null,
+        "dismissed_at": null,
+        "suppressed_at": null,
+        "action": "notify",
+        "delivery_status": "acknowledged",
+        "fcm_accepted_at": 1798478085409,
+        "retracted_at": null
+      }
+    ],
+    "gaps": [
+      {
+        "symbol": "TAOP",
+        "reason": "stream_disconnected",
+        "started_at": 1798477104000,
+        "noticed_at": 1798477105000,
+        "ended_at": 1798477115000
+      }
+    ],
+    "market_ms": 23400000
+  },
+  "context": {
+    "symbol": "TAOP",
+    "as_of": 1798478085000,
+    "points": [
+      [
+        1798478055000,
+        "0.3000"
+      ],
+      [
+        1798478085000,
+        "0.2967"
+      ]
+    ],
+    "partial": true,
+    "change_percent": null,
+    "volume_multiple": null,
+    "event_id": "bae7c86c-81a8-471c-8fc5-17e9da21e816",
+    "peers": [],
+    "is_test": false
+  },
+  "simulation": {
+    "pending": false,
+    "is_test": false,
+    "symbol": "TAOP",
+    "requested_days": 20,
+    "observed_days": 1,
+    "complete_days": 0,
+    "triggered_days": 1,
+    "partial_days": 1,
+    "missing_days": 19,
+    "calendar_unknown_days": 0,
+    "peak_hour_et": 12,
+    "days": [
+      {
+        "date": "2026-12-28",
+        "samples": 7,
+        "partial": true,
+        "triggered": true,
+        "first_at": 1798478085000,
+        "condition_index": 2
+      },
+      {
+        "date": "2026-12-24",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-23",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-22",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-21",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-18",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-17",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-16",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-15",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-14",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-11",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-10",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-09",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-08",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-07",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-04",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-03",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-02",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-01",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-11-30",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      }
+    ],
+    "alternatives": []
+  }
+}

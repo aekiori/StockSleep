@@ -13,17 +13,17 @@
 
 ## 등록과 감지
 
-기존 인증 PUT `/v1/rules/{rule_id}` 한 번에 전체 목록을 보낸다. 아래는 예시다.
+기존 인증 PUT `/v1/rules/{rule_id}` 한 번에 전체 목록을 보낸다. 아래는 [앱 화면](images/editor.png)에서 TAOP에 설정한 세 조건이다. 이 설정으로 [어느 조건이 먼저 발동했는지](night-contract.md#화면에-쓰인-하룻밤) 확인할 수 있다.
 
 ```json
 {
-  "symbol": "AAPL",
+  "symbol": "TAOP",
   "currency": "USD",
   "direction": "any",
   "conditions": [
     {"direction": "rise", "window_minutes": 1, "change_percent": "1"},
     {"direction": "fall", "window_minutes": 1, "change_percent": "1"},
-    {"direction": "gte", "target_price": "230.00"}
+    {"direction": "gte", "target_price": "0.35"}
   ],
   "version": 1,
   "activation_id": "example-new-activation",
