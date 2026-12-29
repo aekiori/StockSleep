@@ -1,0 +1,147 @@
+[
+  {
+    "name": "open",
+    "rule": {
+      "symbol": "AAPL",
+      "currency": "USD",
+      "direction": "rise",
+      "change_percent": "3",
+      "version": 4,
+      "activation_id": "a-open",
+      "enabled": true,
+      "deleted": false,
+      "options": {
+        "anchor": "open_gap"
+      }
+    },
+    "data": {
+      "event_id": "e-open",
+      "rule_id": "open",
+      "rule_version": "4",
+      "activation_id": "a-open",
+      "symbol": "AAPL",
+      "currency": "USD",
+      "change_percent": "3",
+      "reference_price": "100",
+      "reference_market_event_time": "1798135200000",
+      "trigger_price": "99",
+      "direction": "rise",
+      "market_event_time": "1798468205000",
+      "detected_at": "1798468205200",
+      "expires_at": "1798468505200",
+      "options": "{\"anchor\":\"open_gap\"}",
+      "evidence": "{\"open_at\":1798468200000,\"open_price\":\"103\"}",
+      "is_test": "false"
+    }
+  },
+  {
+    "name": "tracking",
+    "rule": {
+      "symbol": "AAPL",
+      "currency": "USD",
+      "direction": "fall",
+      "change_percent": "5",
+      "version": 4,
+      "activation_id": "a-tracking",
+      "enabled": true,
+      "deleted": false,
+      "options": {
+        "anchor": "activation"
+      }
+    },
+    "data": {
+      "event_id": "e-tracking",
+      "rule_id": "tracking",
+      "rule_version": "4",
+      "activation_id": "a-tracking",
+      "symbol": "AAPL",
+      "currency": "USD",
+      "change_percent": "5",
+      "reference_price": "100",
+      "reference_market_event_time": "1798468200000",
+      "trigger_price": "95",
+      "direction": "fall",
+      "market_event_time": "1798468800000",
+      "detected_at": "1798468800200",
+      "expires_at": "1798469100200",
+      "options": "{\"anchor\":\"activation\"}",
+      "is_test": "false"
+    }
+  },
+  {
+    "name": "held",
+    "rule": {
+      "symbol": "AAPL",
+      "currency": "USD",
+      "target_price": "100",
+      "direction": "gte",
+      "version": 4,
+      "activation_id": "a-held",
+      "enabled": true,
+      "deleted": false,
+      "options": {
+        "hold_seconds": 60
+      }
+    },
+    "data": {
+      "event_id": "e-held",
+      "rule_id": "held",
+      "rule_version": "4",
+      "activation_id": "a-held",
+      "symbol": "AAPL",
+      "currency": "USD",
+      "target_price": "100",
+      "trigger_price": "100",
+      "direction": "gte",
+      "market_event_time": "1798468800000",
+      "detected_at": "1798468800200",
+      "expires_at": "1798469100200",
+      "options": "{\"hold_seconds\":60}",
+      "evidence": "{\"hold_started_at\":1798468740000}",
+      "is_test": "false"
+    }
+  },
+  {
+    "name": "combined",
+    "rule": {
+      "symbol": "AAPL",
+      "currency": "USD",
+      "direction": "rise",
+      "window_minutes": 5,
+      "change_percent": "3",
+      "version": 4,
+      "activation_id": "a-combined",
+      "enabled": true,
+      "deleted": false,
+      "options": {
+        "volume_multiple": "2",
+        "peer_symbol": "QQQ",
+        "peer_direction": "fall",
+        "peer_percent": "2",
+        "start_at": 1798468200000,
+        "end_at": 1798468800001,
+        "action": "notify"
+      }
+    },
+    "data": {
+      "event_id": "e-combined",
+      "rule_id": "combined",
+      "rule_version": "4",
+      "activation_id": "a-combined",
+      "symbol": "AAPL",
+      "currency": "USD",
+      "change_percent": "3",
+      "reference_price": "100",
+      "reference_market_event_time": "1798468500000",
+      "trigger_price": "103",
+      "direction": "rise",
+      "market_event_time": "1798468800000",
+      "detected_at": "1798468800200",
+      "expires_at": "1798469100200",
+      "window_minutes": "5",
+      "options": "{\"action\":\"notify\",\"end_at\":1798468800001,\"peer_direction\":\"fall\",\"peer_percent\":\"2\",\"peer_symbol\":\"QQQ\",\"start_at\":1798468200000,\"volume_multiple\":\"2\"}",
+      "evidence": "{\"peer_at\":1798468795000,\"peer_price\":\"98\",\"peer_reference_at\":1798468495000,\"peer_reference_price\":\"100\",\"volume_before\":50,\"volume_now\":100}",
+      "is_test": "false"
+    }
+  }
+]

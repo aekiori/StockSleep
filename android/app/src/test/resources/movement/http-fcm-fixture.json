@@ -1,0 +1,105 @@
+{
+  "scope": "Synthetic prices and clock. FastAPI TestClient, temporary SQLite, no network, sender, phone or audio. No real market coverage.",
+  "route": "/v1/rules/movement-rise-1",
+  "put_status": 200,
+  "put_request": {
+    "symbol": "AAPL",
+    "currency": "USD",
+    "direction": "rise",
+    "window_minutes": 5,
+    "change_percent": "2.50",
+    "version": 1,
+    "activation_id": "movement-activation-1",
+    "enabled": true,
+    "deleted": false
+  },
+  "put_response": {
+    "rule": {
+      "rule_id": "movement-rise-1",
+      "symbol": "AAPL",
+      "currency": "USD",
+      "window_minutes": 5,
+      "change_percent": "2.50",
+      "direction": "rise",
+      "version": 1,
+      "activation_id": "movement-activation-1",
+      "enabled": true,
+      "deleted": false,
+      "registered_at": 1790953200000,
+      "triggered": false,
+      "triggered_event_id": null
+    },
+    "monitoring": false,
+    "instrument_validated": false,
+    "is_test": true
+  },
+  "test_quotes": [
+    {
+      "request": {
+        "symbol": "AAPL",
+        "price": "100.00",
+        "trade_id": "reference",
+        "market_event_time": 1790953201000
+      },
+      "response": {
+        "events": [],
+        "is_test": true,
+        "monitoring": false,
+        "observed_at": 1790953201000
+      }
+    },
+    {
+      "request": {
+        "symbol": "AAPL",
+        "price": "102.5000",
+        "trade_id": "current",
+        "market_event_time": 1790953202000
+      },
+      "response": {
+        "events": [
+          {
+            "event_id": "0cf536cd-21d2-4aeb-8e56-b9845340e37c",
+            "rule_id": "movement-rise-1",
+            "rule_version": 1,
+            "activation_id": "movement-activation-1",
+            "symbol": "AAPL",
+            "currency": "USD",
+            "window_minutes": 5,
+            "change_percent": "2.50",
+            "reference_price": "100.00",
+            "reference_market_event_time": 1790953201000,
+            "trigger_price": "102.5000",
+            "direction": "rise",
+            "market_event_time": 1790953202000,
+            "detected_at": 1790953202000,
+            "expires_at": 1790953262000,
+            "is_test": true
+          }
+        ],
+        "is_test": true,
+        "monitoring": false,
+        "observed_at": 1790953202000
+      }
+    }
+  ],
+  "fcm_data": {
+    "event_id": "0cf536cd-21d2-4aeb-8e56-b9845340e37c",
+    "rule_id": "movement-rise-1",
+    "rule_version": "1",
+    "activation_id": "movement-activation-1",
+    "symbol": "AAPL",
+    "currency": "USD",
+    "window_minutes": "5",
+    "change_percent": "2.50",
+    "reference_price": "100.00",
+    "reference_market_event_time": "1790953201000",
+    "trigger_price": "102.5000",
+    "direction": "rise",
+    "market_event_time": "1790953202000",
+    "detected_at": "1790953202000",
+    "expires_at": "1790953262000",
+    "is_test": "true"
+  },
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "sqlite": "3.49.1"
+}

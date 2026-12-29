@@ -1,0 +1,52 @@
+{
+  "get_502": {
+    "detail": "Core response too large"
+  },
+  "request": {
+    "night": {
+      "op": "rule_batch",
+      "rule_ids": [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "unknown"
+      ]
+    }
+  },
+  "reply": {
+    "rules": [
+      {
+        "rule_id": "00000000-0000-0000-0000-000000000001",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "target_price": "100",
+        "direction": "lte",
+        "version": 1,
+        "activation_id": "00000000-0000-0000-0000-00000000012c",
+        "enabled": true,
+        "deleted": false,
+        "registered_at": 1790953200000,
+        "triggered": false,
+        "triggered_event_id": null,
+        "monitoring": false
+      },
+      {
+        "rule_id": "00000000-0000-0000-0000-000000000002",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "target_price": "100",
+        "direction": "lte",
+        "version": 1,
+        "activation_id": "00000000-0000-0000-0000-00000000012d",
+        "enabled": false,
+        "deleted": true,
+        "registered_at": 1790953200000,
+        "triggered": false,
+        "triggered_event_id": null,
+        "monitoring": false
+      }
+    ],
+    "missing": [
+      "unknown"
+    ]
+  }
+}

@@ -1,0 +1,458 @@
+{
+  "cases": [
+    {
+      "request": {
+        "symbol": "AAPL",
+        "currency": "USD",
+        "direction": "any",
+        "conditions": [
+          {
+            "direction": "fall",
+            "window_minutes": 1,
+            "change_percent": "1"
+          },
+          {
+            "direction": "rise",
+            "window_minutes": 1,
+            "change_percent": "1"
+          },
+          {
+            "direction": "gte",
+            "target_price": "101"
+          }
+        ],
+        "version": 1,
+        "activation_id": "sample-1",
+        "enabled": true,
+        "deleted": false
+      },
+      "receipt": {
+        "rule_id": "fixture-group-1",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          },
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "direction": "gte",
+            "target_price": "101"
+          }
+        ],
+        "direction": "any",
+        "version": 1,
+        "activation_id": "sample-1",
+        "enabled": true,
+        "deleted": false,
+        "registered_at": 1798468200000,
+        "triggered": false,
+        "triggered_event_id": null
+      },
+      "consumed": {
+        "rule_id": "fixture-group-1",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          },
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "direction": "gte",
+            "target_price": "101"
+          }
+        ],
+        "direction": "any",
+        "version": 1,
+        "activation_id": "sample-1",
+        "enabled": false,
+        "deleted": false,
+        "registered_at": 1798468200000,
+        "triggered": true,
+        "triggered_event_id": "00000000-0000-0000-0000-000000000001"
+      },
+      "data": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "rule_id": "fixture-group-1",
+        "rule_version": "1",
+        "activation_id": "sample-1",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "change_percent": "1",
+        "reference_price": "100",
+        "reference_market_event_time": "1798468200000",
+        "trigger_price": "101",
+        "direction": "rise",
+        "market_event_time": "1798468201000",
+        "detected_at": "1798468201000",
+        "expires_at": "1798468261000",
+        "window_minutes": "1",
+        "condition_index": "2",
+        "is_test": "true"
+      }
+    },
+    {
+      "request": {
+        "symbol": "AAPL",
+        "currency": "USD",
+        "direction": "any",
+        "conditions": [
+          {
+            "direction": "rise",
+            "window_minutes": 1,
+            "change_percent": "1"
+          },
+          {
+            "direction": "lte",
+            "target_price": "99"
+          },
+          {
+            "direction": "fall",
+            "window_minutes": 1,
+            "change_percent": "1"
+          }
+        ],
+        "version": 1,
+        "activation_id": "sample-2",
+        "enabled": true,
+        "deleted": false,
+        "options": {
+          "action": "notify"
+        }
+      },
+      "receipt": {
+        "rule_id": "fixture-group-2",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "options": {
+          "action": "notify"
+        },
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "direction": "lte",
+            "target_price": "99"
+          },
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          }
+        ],
+        "direction": "any",
+        "version": 1,
+        "activation_id": "sample-2",
+        "enabled": true,
+        "deleted": false,
+        "registered_at": 1798468201000,
+        "triggered": false,
+        "triggered_event_id": null
+      },
+      "consumed": {
+        "rule_id": "fixture-group-2",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "options": {
+          "action": "notify"
+        },
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "direction": "lte",
+            "target_price": "99"
+          },
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          }
+        ],
+        "direction": "any",
+        "version": 1,
+        "activation_id": "sample-2",
+        "enabled": false,
+        "deleted": false,
+        "registered_at": 1798468201000,
+        "triggered": true,
+        "triggered_event_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "data": {
+        "event_id": "00000000-0000-0000-0000-000000000002",
+        "rule_id": "fixture-group-2",
+        "rule_version": "1",
+        "activation_id": "sample-2",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "target_price": "99",
+        "trigger_price": "99",
+        "direction": "lte",
+        "market_event_time": "1798468202000",
+        "detected_at": "1798468202000",
+        "expires_at": "1798468262000",
+        "condition_index": "2",
+        "options": "{\"action\":\"notify\"}",
+        "is_test": "true"
+      }
+    }
+  ],
+  "report": {
+    "checked_at": 1798468203000,
+    "is_test": false,
+    "sleep_status": "inactive",
+    "sleep_prevented": false,
+    "active": true,
+    "session_id": "group-night",
+    "started_at": 1798468202000,
+    "ends_at": 1798491610000,
+    "ended_at": null,
+    "archive_error": false,
+    "journal_error": false,
+    "elapsed_ms": 1000,
+    "gap_count": 0,
+    "gap_ms": 0,
+    "truncated": false,
+    "rules": [
+      {
+        "symbol": "AAPL",
+        "direction": "any",
+        "options": {
+          "action": "record"
+        },
+        "low": "99",
+        "high": "100",
+        "samples": 2,
+        "max_move_percent": null,
+        "conditions": [
+          {
+            "change_percent": "1",
+            "direction": "rise",
+            "window_minutes": 1
+          },
+          {
+            "direction": "gte",
+            "target_price": "101"
+          },
+          {
+            "change_percent": "1",
+            "direction": "fall",
+            "window_minutes": 1
+          }
+        ],
+        "max_moves": [
+          "0",
+          null,
+          "1"
+        ],
+        "condition_index": 3,
+        "rule_id": "fixture-group-3",
+        "activation_id": "on-1",
+        "action": "record",
+        "triggered": true,
+        "partial": true,
+        "from_at": 1798468202000,
+        "until_at": 1798468203000,
+        "retired_at": null
+      }
+    ],
+    "events": [
+      {
+        "event_id": "00000000-0000-0000-0000-000000000003",
+        "rule_id": "fixture-group-3",
+        "symbol": "AAPL",
+        "trigger_price": "99",
+        "market_event_time": 1798468203000,
+        "detected_at": 1798468203000,
+        "condition_index": 3,
+        "received_at": null,
+        "playback_requested_at": null,
+        "playback_failed_at": null,
+        "dismissed_at": null,
+        "suppressed_at": null,
+        "action": "record",
+        "delivery_status": "recorded",
+        "fcm_accepted_at": null,
+        "retracted_at": null
+      }
+    ],
+    "gaps": [],
+    "market_ms": 1000
+  },
+  "simulation": {
+    "pending": false,
+    "is_test": false,
+    "symbol": "AAPL",
+    "requested_days": 20,
+    "observed_days": 1,
+    "complete_days": 0,
+    "triggered_days": 1,
+    "partial_days": 1,
+    "missing_days": 19,
+    "calendar_unknown_days": 0,
+    "peak_hour_et": 9,
+    "days": [
+      {
+        "date": "2026-12-28",
+        "samples": 2,
+        "partial": true,
+        "triggered": true,
+        "first_at": 1798468203000,
+        "condition_index": 3
+      },
+      {
+        "date": "2026-12-24",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-23",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-22",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-21",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-18",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-17",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-16",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-15",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-14",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-11",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-10",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-09",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-08",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-07",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-04",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-03",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-02",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-12-01",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      },
+      {
+        "date": "2026-11-30",
+        "samples": 0,
+        "partial": true,
+        "triggered": false,
+        "first_at": null
+      }
+    ],
+    "alternatives": []
+  }
+}

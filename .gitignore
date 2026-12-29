@@ -1,0 +1,65 @@
+# Local tooling and generated results
+.tools/
+.gradle-user/
+artifacts/
+**/build/
+**/.gradle/
+**/.kotlin/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+/server/v/cache/
+*.log
+*.apk
+*.aab
+*.dpapi
+*.pem
+*.p12
+*.key
+*.db-journal
+*.sqlite-*
+*.sqlite3-journal
+*.sqlite3.lock
+**/node_modules/
+**/.idea/
+
+# Local deployment notes, transcripts and evidence stay on the development PC.
+*.local.md
+/docs/first-connection.md
+/docs/pc-hosting.md
+/docs/pasted-design.txt
+/docs/implementation-contract.md
+/docs/sites-relay-contract.md
+
+# The independent hosting checkout contains deployment state and generated code.
+# Only the relay implementation, schema, migration and tests belong here.
+/sites/stocksleep-bridge/*
+!/sites/stocksleep-bridge/app/
+!/sites/stocksleep-bridge/lib/
+!/sites/stocksleep-bridge/db/
+!/sites/stocksleep-bridge/drizzle/
+!/sites/stocksleep-bridge/tests/
+/sites/stocksleep-bridge/app/*
+!/sites/stocksleep-bridge/app/\[...path\]/
+/sites/stocksleep-bridge/lib/*
+!/sites/stocksleep-bridge/lib/relay.ts
+/sites/stocksleep-bridge/db/*
+!/sites/stocksleep-bridge/db/schema.ts
+/sites/stocksleep-bridge/drizzle/meta/
+
+# Device and cloud credentials
+local.properties
+**/local.properties
+**/google-services.json
+**/.env
+**/.env.*
+!**/.env.example
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+*.jks
+*.keystore
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.db
+**/*.db-*
