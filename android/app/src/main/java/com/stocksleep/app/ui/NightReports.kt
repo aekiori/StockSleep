@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stocksleep.app.StockSleepApp
 import com.stocksleep.app.core.AlarmState
+import com.stocksleep.app.core.NoticeState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -135,6 +136,17 @@ internal fun sendLabel(status: String) = when (status) {
                             local?.let { Reading("폰 수신", stamp(it.receivedAt)) }
                             if (local == null) Reading("PC 수신 확인", event.received?.let(::stamp) ?: "미확인")
                             event.suppressed?.let { Reading("PC 억제 확인", stamp(it)) }
+                            if (event.action == "notify") {
+                                val notice = local?.noticeAt(System.currentTimeMillis())
+                                Reading("폰 일반 알림", when (notice) {
+                                    NoticeState.Posted -> "게시 요청 완료 · 표시 여부 미확인"
+                                    NoticeState.Pending -> "게시 대기"
+                                    NoticeState.Blocked -> "게시 실패 · 알림 설정 확인 필요"
+                                    NoticeState.Expired -> "게시 전 기한 만료"
+                                    NoticeState.Cancelled -> "알람 변경으로 게시 취소"
+                                    null -> "게시 미확인"
+                                }, notice == NoticeState.Blocked || notice == NoticeState.Expired)
+                            }
                             if (event.action == "ring") {
                                 if (local != null && local.playbackRequestedAt > 0) Reading("폰 재생 요청", stamp(local.playbackRequestedAt))
                                 else Reading("PC 재생 요청 확인", event.requested?.let(::stamp) ?: "미확인")

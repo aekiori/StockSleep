@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import Field, StrictInt, ValidationError, field_validator
+from pydantic import Field, StrictBool, StrictInt, ValidationError, field_validator
 
 from .models import ID_PATTERN, RequestModel, RuleWrite
 from .night_archive import ArchiveError
@@ -23,6 +23,13 @@ class Status(RequestModel):
 class SessionChange(RequestModel):
     op: Literal["start", "stop"]
     session_id: Identifier
+
+
+class WatchChange(RequestModel):
+    op: Literal["watchdog"]
+    session_id: Identifier
+    watch_id: Identifier
+    enabled: StrictBool
 
 
 class Report(RequestModel):
@@ -60,7 +67,7 @@ class RuleBatch(RequestModel):
 
 
 class NightRequest(RequestModel):
-    night: Annotated[Status | SessionChange | Report | Context | Simulate | Result | RuleBatch,
+    night: Annotated[Status | SessionChange | WatchChange | Report | Context | Simulate | Result | RuleBatch,
                      Field(discriminator="op")]
 
 
@@ -68,6 +75,8 @@ def handle_request(service, request: NightRequest):
     """Translate transport errors here so the feed lifecycle does not depend on HTTP."""
     cmd = request.night
     try:
+        if isinstance(cmd, WatchChange):
+            return service.watchdog.configure(cmd)
         if isinstance(cmd, RuleBatch):
             rows = service.runtime.rule_statuses(cmd.rule_ids)
             found = {row["rule_id"] for row in rows}

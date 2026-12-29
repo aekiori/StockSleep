@@ -34,7 +34,7 @@ internal object SnapshotCodec {
     fun decode(raw: String): AlarmState {
         val json = JSONObject(raw)
         val schema = json.getInt("schema")
-        require(schema in 1..4) { "지원하지 않는 로컬 저장 형식" }
+        require(schema in 1..5) { "지원하지 않는 로컬 저장 형식" }
         return AlarmState(
             rules = json.getJSONArray("rules").objects().map { rule -> AlarmRule(
                 id = rule.getString("id"), symbol = rule.getString("symbol"), targetPrice = rule.optionalText("targetPrice"),
@@ -53,13 +53,18 @@ internal object SnapshotCodec {
             events = json.getJSONArray("events").objects().map { row -> StoredEvent(
                 event = decodeEvent(row.getJSONObject("event")), dismissed = row.getBoolean("dismissed"), receivedAt = row.getLong("receivedAt"),
                 playbackRequestedAt = row.optLong("playbackRequestedAt"), audioStartedAt = row.optLong("audioStartedAt"), lastFailure = row.optString("lastFailure"),
-                dismissedAt = row.optionalLong("dismissedAt")) },
+                dismissedAt = row.optionalLong("dismissedAt"), notice = row.optionalText("notice")?.let(NoticeState::valueOf)) },
             pendingAcks = json.getJSONArray("acks").objects().map { PendingAck(it.getString("eventId"), it.getString("stage"), it.optString("serverUrl"), it.optString("deviceId")) },
             scheduledTestId = json.optString("scheduledTestId"), scheduledTestAt = json.optLong("scheduledTestAt"),
             scheduledTestSound = json.optString("scheduledTestSound"), lastSoundConfirmedAt = json.optLong("lastSoundConfirmedAt"), diagnostic = json.optString("diagnostic")
         ).also { state ->
             for (row in state.events) {
                 val event = row.event
+                if (event.isWatchdog) {
+                    require(schema >= 5)
+                    event.checkWatchdog()
+                } else require(!event.reservedForWatchdog)
+                if (row.notice != null) require(schema >= 5 && row.dismissed && event.options?.action == "notify")
                 require(row.dismissedAt == null || (row.dismissed && row.dismissedAt > 0 && event.options?.action == null))
                 if (event.options != null || event.evidence != null) require(schema >= 3)
                 if (event.conditionIndex != null) require(schema >= 4 && event.conditionIndex in 1..MAX_CONDITIONS)
@@ -81,7 +86,8 @@ internal object SnapshotCodec {
         val grouped = state.rules.any { it.grouped } || state.events.any { it.event.conditionIndex != null }
         val movement = state.rules.any { it.primaryCondition.movement } || state.events.any { it.event.condition.movement }
         val extended = state.rules.any { it.options != null || it.stageGroup != null } || state.events.any { it.event.options != null }
-        return JSONObject().put("schema", if (grouped) 4 else if (extended) 3 else if (movement) 2 else 1).put("rules", JSONArray().apply { state.rules.forEach { rule -> put(JSONObject()
+        val handoff = state.events.any { it.notice != null || it.event.isWatchdog }
+        return JSONObject().put("schema", if (handoff) 5 else if (grouped) 4 else if (extended) 3 else if (movement) 2 else 1).put("rules", JSONArray().apply { state.rules.forEach { rule -> put(JSONObject()
             .put("id", rule.id).put("symbol", rule.symbol).put("targetPrice", rule.targetPrice).put("direction", rule.direction)
             .apply { if (rule.grouped) put("conditions", rule.conditions.asRows()) }
             .put("consumedEventId", rule.consumedEventId)
@@ -93,7 +99,8 @@ internal object SnapshotCodec {
             .put("instrumentValidated", rule.instrumentValidated).put("monitoring", rule.monitoring).put("lastSyncAt", rule.lastSyncAt).put("serverTriggered", rule.serverTriggered)) } })
             .put("events", JSONArray().apply { state.events.forEach { row -> put(JSONObject().put("event", encodeEvent(row.event))
                 .put("dismissed", row.dismissed).put("receivedAt", row.receivedAt).put("playbackRequestedAt", row.playbackRequestedAt)
-                .put("audioStartedAt", row.audioStartedAt).put("lastFailure", row.lastFailure).put("dismissedAt", row.dismissedAt)) } })
+                .put("audioStartedAt", row.audioStartedAt).put("lastFailure", row.lastFailure).put("dismissedAt", row.dismissedAt)
+                .put("notice", row.notice?.name)) } })
             .put("acks", JSONArray().apply { state.pendingAcks.forEach { put(JSONObject().put("eventId", it.eventId).put("stage", it.stage).put("serverUrl", it.serverUrl).put("deviceId", it.deviceId)) } })
             .put("scheduledTestId", state.scheduledTestId).put("scheduledTestAt", state.scheduledTestAt)
             .put("scheduledTestSound", state.scheduledTestSound).put("lastSoundConfirmedAt", state.lastSoundConfirmedAt).put("diagnostic", state.diagnostic)
@@ -108,9 +115,10 @@ internal object SnapshotCodec {
         .put("options", e.options?.json()).put("evidence", e.evidence?.json())
         .put("conditionIndex", e.conditionIndex)
         .put("isTest", e.isTest).put("currency", e.currency).put("isLocalTest", e.isLocalTest)
+        .apply { if (e.isWatchdog) put("isWatchdog", true) }
     private fun decodeEvent(e: JSONObject) = AlarmEvent(e.getString("eventId"), e.getString("ruleId"), e.getLong("ruleVersion"),
         e.getString("activationId"), e.getString("symbol"), e.optionalText("targetPrice"), e.getString("triggerPrice"), e.getString("direction"),
         e.getLong("marketEventTime"), e.getLong("detectedAt"), e.getLong("expiresAt"), e.optBoolean("isTest"), e.optString("currency", "USD"), e.optBoolean("isLocalTest"),
         e.optionalInt("windowMinutes"), e.optionalText("changePercent"), e.optionalText("referencePrice"), e.optionalLong("referenceMarketEventTime"),
-        e.readOptions(), e.readEvidence(), e.optionalInt("conditionIndex"))
+        e.readOptions(), e.readEvidence(), e.optionalInt("conditionIndex"), e.has("isWatchdog") && (e.get("isWatchdog") as Boolean))
 }

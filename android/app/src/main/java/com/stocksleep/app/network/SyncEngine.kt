@@ -20,8 +20,9 @@ internal class SyncEngine(
 
     fun pending(): Boolean {
         val account = store.account() ?: return false
-        return verifiedEpoch != account.epoch || store.state.rules.any { it.syncState != "synced" } ||
-            store.state.pendingAcks.any { it.belongsTo(account.settings) }
+        val state = store.state
+        return verifiedEpoch != account.epoch || state.rules.any { it.syncState != "synced" } ||
+            state.sendableAcks(account.settings, now()).isNotEmpty()
     }
 
     fun run(force: Boolean): Boolean {
@@ -61,7 +62,7 @@ internal class SyncEngine(
         private val settings = account.settings
         private val changes = mutableMapOf<String, RuleChange>()
         private val receipts = mutableMapOf<AlarmRule, Pair<Long, RuleReceipt>>()
-        private val acks = AckQueue(account, store) { ack ->
+        private val acks = AckQueue(account, store, now) { ack ->
             JSONObject(request("POST", "/v1/events/${part(ack.eventId)}/ack", JSONObject().put("stage", ack.stage)))
         }
         private fun request(method: String, path: String, body: JSONObject? = null): String {
@@ -155,6 +156,14 @@ internal class SyncEngine(
             // Even if /health fails, keep exact delivered ACKs and confirmed PUTs without claiming monitoring.
             for ((row, pair) in receipts) {
                 changes[row.id] = pair.second.change(row, pair.first, health.takeIf { failure == null }, configured && hasToken)
+            }
+            // An edit-only pass reads health but may not GET unrelated clean rows. A newly
+            // reported gap must also revoke those positives without advancing their sync time.
+            val observed = health
+            if (observed?.freshSymbols != null) for (row in store.state.rules) {
+                if (row.syncState == "synced" && row.monitoring && row.id !in changes && !observed.allows(row)) {
+                    changes[row.id] = RuleChange(row, row.lastSyncAt, row.registeredAt, monitoring = false)
+                }
             }
             if (!store.merge(account, changes, acks.delivered)) return false
             if (!verify && !acks.retry && failure == null) return true

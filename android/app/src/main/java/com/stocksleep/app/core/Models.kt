@@ -32,13 +32,31 @@ data class AlarmEvent(
     val currency: String = "USD", val isLocalTest: Boolean = false,
     val windowMinutes: Int? = null, val changePercent: String? = null,
     val referencePrice: String? = null, val referenceMarketEventTime: Long? = null,
-    val options: RuleOptions? = null, val evidence: EventEvidence? = null, val conditionIndex: Int? = null
-)
+    val options: RuleOptions? = null, val evidence: EventEvidence? = null, val conditionIndex: Int? = null,
+    val isWatchdog: Boolean = false
+) {
+    val isLocalOnly get() = isLocalTest || isWatchdog
+    internal val reservedForWatchdog get() = eventId.startsWith("watchdog-") || ruleId == "__watchdog__"
+    internal fun checkWatchdog() {
+        require(isWatchdog && !isLocalTest && !isTest && ruleId == "__watchdog__" && symbol == "WATCHDOG")
+        val incident = eventId.removePrefix("watchdog-")
+        require(incident != eventId && UUID.fromString(incident).toString() == incident)
+        require(activationId.isNotBlank() && direction == "lte" && targetPrice == "1" && triggerPrice == "1")
+        require(options == null && evidence == null && conditionIndex == null && referencePrice == null &&
+            referenceMarketEventTime == null && windowMinutes == null && changePercent == null)
+    }
+}
+
+// null is also the pre-v5 state of a price notification. Its outcome is unknown, never auto-repost it.
+enum class NoticeState { Pending, Blocked, Posted, Expired, Cancelled }
 data class StoredEvent(
     val event: AlarmEvent, val dismissed: Boolean = false, val receivedAt: Long,
     val playbackRequestedAt: Long = 0, val audioStartedAt: Long = 0,
-    val lastFailure: String = "", val dismissedAt: Long? = null
-)
+    val lastFailure: String = "", val dismissedAt: Long? = null, val notice: NoticeState? = null
+) {
+    val pendingNotice get() = notice == NoticeState.Pending || notice == NoticeState.Blocked
+    fun noticeAt(now: Long) = if (pendingNotice && event.expiresAt <= now) NoticeState.Expired else notice
+}
 data class PendingAck(val eventId: String, val stage: String, val serverUrl: String = "", val deviceId: String = "")
 data class Instrument(val symbol: String, val name: String, val exchange: String, val currency: String = "USD")
 data class ConnectionSettings(val serverUrl: String = "", val deviceId: String = "", val deviceToken: String = "", val sitesAccessToken: String = "") {
@@ -51,7 +69,7 @@ data class ConnectionSettings(val serverUrl: String = "", val deviceId: String =
     internal fun stateForConnectionChange(previous: ConnectionSettings, state: AlarmState, newActivation: () -> String): AlarmState {
         // The Sites key opens the same pairing; rotating it must not dismiss an alarm or rearm a rule.
         if (samePairingAs(previous)) return state
-        val dismissed = AlarmStateMachine.dismissAll(state, newActivation)
+        val dismissed = AlarmStateMachine.dismissAll(state, newActivation).cancelNotices()
         return dismissed.copy(rules = dismissed.rules.map { it.copy(version = it.version + 1, activationId = newActivation(),
             syncState = "pending", monitoring = false, serverTriggered = false, consumedEventId = null,
             enabled = it.enabled && !(it.grouped && it.serverTriggered), lastSyncAt = 0, registeredAt = 0) })
@@ -64,6 +82,17 @@ data class AlarmState(
     val lastSoundConfirmedAt: Long = 0, val diagnostic: String = ""
 ) {
     val ringing: List<AlarmEvent> get() = events.filter { !it.dismissed && it.event.options?.action == null }.map { it.event }
+    internal fun cancelNotices(ruleId: String? = null) = copy(events = events.map {
+        if (it.pendingNotice && (ruleId == null || it.event.ruleId == ruleId)) it.copy(notice = NoticeState.Cancelled) else it
+    })
+    internal fun noticeFor(event: AlarmEvent, now: Long): NoticeState? {
+        val row = events.firstOrNull { it.event == event && it.pendingNotice } ?: return null
+        if (event.options?.action != "notify" || event.isLocalOnly) return null
+        if (rules.none { it.id == event.ruleId && it.version == event.ruleVersion && it.activationId == event.activationId &&
+                it.enabled && !it.deleted && it.symbol == event.symbol && it.matchesRow(event) &&
+                (it.consumedEventId == null || it.consumedEventId == event.eventId) }) return NoticeState.Cancelled
+        return row.noticeAt(now)
+    }
 }
 data class EventDecision(val state: AlarmState, val accepted: Boolean, val reason: String)
 
@@ -165,8 +194,8 @@ object AlarmStateMachine {
     private fun invalidateEvents(state: AlarmState, ruleId: String): AlarmState {
         val invalid = state.events.filter { it.event.ruleId == ruleId && !it.dismissed }
         return state.copy(events = state.events.map { if (it in invalid) it.copy(dismissed = true) else it },
-            pendingAcks = (state.pendingAcks + invalid.filterNot { it.event.isLocalTest }
-                .map { PendingAck(it.event.eventId, "dismissed") }).distinct())
+            pendingAcks = (state.pendingAcks + invalid.filterNot { it.event.isLocalOnly }
+                .map { PendingAck(it.event.eventId, "dismissed") }).distinct()).cancelNotices(ruleId)
     }
     /** Only the on-screen and notification stop actions enter here. Invalidation and re-pairing have no manual timestamp. */
     fun manualDismiss(state: AlarmState, at: Long, newActivation: () -> String): AlarmState {
@@ -181,17 +210,18 @@ object AlarmStateMachine {
     fun dismissAll(state: AlarmState, newActivation: () -> String): AlarmState {
         var result = state
         val ringing = state.ringing
-        ringing.filterNot { it.isLocalTest }.forEach { event ->
+        ringing.filterNot { it.isLocalOnly }.forEach { event ->
             val rule = result.rules.firstOrNull { it.id == event.ruleId }
             if (rule != null && rule.enabled && rule.activationId == event.activationId) {
                 result = setEnabled(result, rule.id, false, newActivation())
             }
         }
         return result.copy(events = result.events.map { if (!it.dismissed) it.copy(dismissed = true) else it },
-            pendingAcks = (result.pendingAcks + ringing.filterNot { it.isLocalTest }.map { PendingAck(it.eventId, "dismissed") }).distinct(),
+            pendingAcks = (result.pendingAcks + ringing.filterNot { it.isLocalOnly }.map { PendingAck(it.eventId, "dismissed") }).distinct(),
             scheduledTestId = "", scheduledTestAt = 0)
     }
     fun accept(state: AlarmState, event: AlarmEvent, now: Long): EventDecision {
+        if (event.isWatchdog || event.reservedForWatchdog) return EventDecision(state, false, "로컬 감시 알람 전용 식별자")
         fun reject(reason: String): EventDecision {
             // Known duplicate retains its existing ACK and terminal status. Other server events get a suppression receipt.
             val known = state.events.any { it.event.eventId == event.eventId }
@@ -227,12 +257,14 @@ object AlarmStateMachine {
             if (state.events.any { it.event.ruleId == event.ruleId && it.event.activationId == event.activationId }) return reject("이미 발동한 활성화")
         } else if (!event.isTest || event.condition.movement || event.options != null || event.conditionIndex != null) return reject("잘못된 로컬 시험")
         if (!meetsThreshold) return reject("설정 조건 미충족")
-        return EventDecision(state.copy(events = state.events + StoredEvent(event, dismissed = event.options?.action == "notify", receivedAt = now),
+        val ordinary = event.options?.action == "notify"
+        return EventDecision(state.copy(events = state.events + StoredEvent(event, dismissed = ordinary, receivedAt = now,
+                notice = if (ordinary) NoticeState.Pending else null),
             pendingAcks = if (event.isLocalTest) state.pendingAcks else (state.pendingAcks + PendingAck(event.eventId, "received")).distinct(),
             diagnostic = if (event.isTest) "시험 이벤트 수신" else "${event.condition.title} 이벤트 수신"), true, "accepted")
     }
     fun canResumeKnownEvent(state: AlarmState, event: AlarmEvent): Boolean {
-        if (event.options?.action != null || event.isLocalTest || state.events.none { !it.dismissed && it.event == event }) return false
+        if (event.options?.action != null || event.isLocalOnly || state.events.none { !it.dismissed && it.event == event }) return false
         val rule = state.rules.firstOrNull { it.id == event.ruleId } ?: return false
         return rule.enabled && !rule.deleted && rule.version == event.ruleVersion && rule.activationId == event.activationId
     }
@@ -243,11 +275,11 @@ object AlarmStateMachine {
                 lastSyncAt = now, lastError = "", registeredAt = registeredAt) else it })
     fun recordPlayback(state: AlarmState, now: Long): AlarmState = state.copy(
         events = state.events.map { if (!it.dismissed && it.playbackRequestedAt == 0L) it.copy(playbackRequestedAt = now) else it },
-        pendingAcks = (state.pendingAcks + state.events.filter { !it.dismissed && !it.event.isLocalTest && it.playbackRequestedAt == 0L }
+        pendingAcks = (state.pendingAcks + state.events.filter { !it.dismissed && !it.event.isLocalOnly && it.playbackRequestedAt == 0L }
             .map { PendingAck(it.event.eventId, "playback_requested") }).distinct())
     fun recordFailure(state: AlarmState, reason: String): AlarmState = state.copy(
         events = state.events.map { if (!it.dismissed) it.copy(lastFailure = reason) else it },
-        pendingAcks = (state.pendingAcks + state.events.filter { !it.dismissed && !it.event.isLocalTest }
+        pendingAcks = (state.pendingAcks + state.events.filter { !it.dismissed && !it.event.isLocalOnly }
             .map { PendingAck(it.event.eventId, "playback_failed") }).distinct(), diagnostic = reason)
 }
 
@@ -287,6 +319,9 @@ object EventParser {
             number("expires_at"), isTest, text("currency"), windowMinutes = condition.windowMinutes,
             changePercent = condition.changePercent, referencePrice = reference,
             referenceMarketEventTime = if (movement) number("reference_market_event_time") else null,
-            options = options, evidence = evidence, conditionIndex = index).also { it.checkExtras() }
+            options = options, evidence = evidence, conditionIndex = index).also {
+                require(!it.reservedForWatchdog)
+                it.checkExtras()
+            }
     }
 }

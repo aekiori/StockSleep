@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 internal class NightError(val code: Int) : Exception()
 internal fun nightError(error: Throwable): String = when (error) {
+    is WatchError -> error.reason
     is NightError -> when (error.code) {
         401, 403 -> "서버 연결 설정과 기기 인증을 확인해 주세요."
         404 -> "관측 기록이 없거나 요청이 만료됐어요. 새로 확인해 주세요."
@@ -77,6 +78,11 @@ internal class NightManager(
 ) {
     private val prefs = app.getSharedPreferences("night-session-v1", Context.MODE_PRIVATE)
     private val gate = Mutex()
+    private val watchdog = NightWatch(app, repository) { lastId }
+    val watch get() = watchdog.view()
+    fun heartbeat(data: Map<String, String>) = watchdog.refresh(data)
+    fun refreshWatch(fired: Boolean = false, restore: Boolean = false) =
+        watchdog.refresh(fired = fired, restore = restore)
     private val workName = "stocksleep-night-health"
     val optedIn get() = prefs.getBoolean("alerts", false)
     val pendingStart get() = prefs.getString("pending", null)
@@ -87,6 +93,7 @@ internal class NightManager(
     private fun pairing() = repository.connection.value.also { check(it.configured) }
 
     fun reset() {
+        watchdog.clear()
         prefs.edit(commit = true) { clear() }
         WorkManager.getInstance(app).cancelUniqueWork(workName)
     }
@@ -109,6 +116,7 @@ internal class NightManager(
     private fun rememberSession(connection: ConnectionSettings, session: Session) = synchronized(repository) {
         check(connection == repository.connection.value)
         val id = session.id?.takeIf { session.live(System.currentTimeMillis()) && !session.test }
+        if (id != lastId) watchdog.clear()
         prefs.edit(commit = true) {
             if (lastId != id) {
                 remove("kind"); remove("warned"); remove("lastCheck"); remove("observation")
@@ -121,6 +129,41 @@ internal class NightManager(
     }
 
     suspend fun health() = NightHealth.parse(sync.inspect(pairing()))
+    suspend fun setWatch(minutes: Int?) = withContext(Dispatchers.IO) {
+        if (minutes == null) {
+            // A slow status poll may hold the session gate. Cancel locally first.
+            val (old, settings) = synchronized(repository) { watchdog.clear() to repository.connection.value }
+            if (old != null) try {
+                sync.inspect(settings, watchRequest(old.session, old.watch, false))
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { throw WatchError("폰에서 경보를 껐어요. PC의 신호 중단은 확인하지 못했어요.") }
+            return@withContext
+        }
+        gate.withLock {
+            require(minutes in watchMinutes)
+            watchdog.checkReady()
+            val settings = pairing()
+            val id = lastId ?: throw WatchError("먼저 실제 취침 기록을 시작해 주세요.")
+            if (!sync.syncBlocking()) throw WatchError("동기화를 완료하지 못해 경보를 예약하지 않았어요.")
+            val watchId = UUID.randomUUID().toString()
+            val reply = try {
+                sync.inspect(settings, watchRequest(id, watchId, true))
+            } catch (e: NightError) {
+                if (e.code == 409) throw WatchError("실제 PC의 발송 준비와 정규장에 켜지는 기상 알람을 확인해 주세요.")
+                throw e
+            }
+            try {
+                synchronized(repository) {
+                    check(settings == pairing() && lastId == id)
+                    watchdog.arm(reply, id, watchId, minutes, end)
+                }
+            } catch (e: Exception) {
+                if (watchdog.view().plan?.watch == watchId) watchdog.clear()
+                runCatching { sync.inspect(settings, watchRequest(id, watchId, false)) }
+                throw e
+            }
+        }
+    }
     suspend fun session(op: String = "status", stopId: String? = null): Session = withContext(Dispatchers.IO) {
         gate.withLock { changeOrReadSession(op, stopId) }
     }

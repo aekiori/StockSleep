@@ -68,7 +68,7 @@ class AlarmRepository(context: Context) {
     }
     @Synchronized fun accept(event: AlarmEvent, now: Long = System.currentTimeMillis()): EventDecision {
         val result = AlarmStateMachine.accept(snapshot.value, event, now)
-        val state = if (!result.accepted || event.isLocalTest) result.state else result.state.copy(
+        val state = if (!result.accepted || event.isLocalOnly) result.state else result.state.copy(
             rules = result.state.rules.map {
                 if (it.id == event.ruleId && it.activationId == event.activationId)
                     it.copy(serverTriggered = true, monitoring = false, consumedEventId = if (it.grouped) event.eventId else null) else it
@@ -76,6 +76,41 @@ class AlarmRepository(context: Context) {
         )
         commit(state, false); observe(if (result.accepted) "received_accepted" else "received_suppressed", listOf(event), result.reason); return result.copy(state = snapshot.value)
     }
+    /** Only the local health monitor can originate this event. No market rule or server ACK is involved. */
+    @Synchronized fun recordWatchdog(event: AlarmEvent): Boolean {
+        event.checkWatchdog()
+        val state = snapshot.value
+        if (state.events.any { it.event.eventId == event.eventId }) return false
+        commit(state.copy(events = state.events + StoredEvent(event, receivedAt = System.currentTimeMillis())), false)
+        observe("watchdog_alarm_received", listOf(event))
+        return true
+    }
+
+    /** Serialize the local post and outcome with OFF, edits and FCM redelivery. No network operation here. */
+    @Synchronized internal fun postNotice(event: AlarmEvent, post: (AlarmEvent) -> Boolean) {
+        val state = snapshot.value
+        val current = state.noticeFor(event, System.currentTimeMillis()) ?: return
+        val outcome = when (current) {
+            NoticeState.Pending, NoticeState.Blocked -> {
+                val posted = try { post(event) } catch (_: Exception) { false }
+                if (posted) NoticeState.Posted else NoticeState.Blocked
+            }
+            else -> current
+        }
+        val previous = state.events.first { it.event == event }
+        if (previous.notice == outcome) return
+        val reason = when (outcome) {
+            NoticeState.Blocked -> "일반 알림 게시 실패 · 알림 허용과 주가 일반 알림 채널을 확인해 주세요."
+            NoticeState.Expired -> "일반 알림 게시 전 유효기간 만료"
+            else -> ""
+        }
+        val diagnostic = if (outcome == NoticeState.Posted) "일반 알림 게시 요청 완료 · 실제 표시 여부 미확인"
+            else reason.ifBlank { state.diagnostic }
+        commit(state.copy(events = state.events.map { if (it === previous) it.copy(notice = outcome, lastFailure = reason) else it },
+            diagnostic = diagnostic), syncNeeded = false)
+        observe("price_notice_" + outcome.name.lowercase(), listOf(event), reason)
+    }
+
     @Synchronized fun playbackRequested() { commit(AlarmStateMachine.recordPlayback(snapshot.value, System.currentTimeMillis())); observe("playback_requested", snapshot.value.ringing) }
     @Synchronized fun audioStarted() { commit(snapshot.value.copy(events = snapshot.value.events.map {
         if (!it.dismissed) it.copy(audioStartedAt = it.audioStartedAt.takeIf { at -> at > 0 } ?: System.currentTimeMillis(), lastFailure = "") else it
@@ -93,7 +128,11 @@ class AlarmRepository(context: Context) {
         val decision = AlarmStateMachine.accept(current.copy(scheduledTestId = "", scheduledTestAt = 0), event, now)
         commit(decision.state, false); observe("local_test_received", listOf(event), decision.reason); return decision.accepted
     }
-    fun soundFor(event: AlarmEvent): String = if (event.isLocalTest) snapshot.value.scheduledTestSound else snapshot.value.rules.firstOrNull { it.id == event.ruleId }?.soundUri.orEmpty()
+    fun soundFor(event: AlarmEvent): String = when {
+        event.isLocalTest -> snapshot.value.scheduledTestSound
+        event.isWatchdog -> ""
+        else -> snapshot.value.rules.firstOrNull { it.id == event.ruleId }?.soundUri.orEmpty()
+    }
     @Synchronized fun observe(stage: String, events: List<AlarmEvent> = snapshot.value.ringing, detail: String = "") {
         if (!journal.append(stage, events, detail) && usable) commit(snapshot.value.copy(diagnostic = "알람 관찰 로그 저장 실패 · 해당 실행 증거 불완전"), false)
     }

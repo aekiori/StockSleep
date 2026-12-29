@@ -17,12 +17,12 @@ class StockMessagingService: FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val app = application as StockSleepApp
         try {
+            if (message.data["kind"] == "watchdog") { app.night.heartbeat(message.data); return }
             val event = EventParser.parse(message.data)
-            val decision = app.repository.accept(event)
+            app.repository.accept(event)
             if (event.options?.action != null) {
-                if (decision.accepted && event.options.action == "notify") {
-                    OrdinaryNotifications.price(this, event)
-                }
+                // Exact redeliveries may finish a pending or blocked post, never a confirmed one.
+                if (event.options.action == "notify") app.repository.postNotice(event) { OrdinaryNotifications.price(this, it) }
                 app.sync.changes()
                 return
             }

@@ -3,6 +3,8 @@ package com.stocksleep.app.ui
 import com.stocksleep.app.core.AlarmCondition
 import com.stocksleep.app.core.AlarmRule
 import com.stocksleep.app.core.Instrument
+import com.stocksleep.app.core.NoticeState
+import com.stocksleep.app.core.StoredEvent
 import com.stocksleep.app.core.Validation
 import com.stocksleep.app.core.grouped
 import com.stocksleep.app.core.primaryCondition
@@ -63,7 +65,8 @@ enum class RuleStatus(val label: String) {
     Pending("등록 대기"), Error("등록 확인 필요"), Reached("조건 도달 · 수신 확인 필요"),
     Disconnected("연결 대기"), Stale("감시 재확인 필요"), Checking("확인 중"),
     Waiting("감시 대기"), Monitoring("감시 중"), Scheduled("시간 대기"), Expired("시간 종료"),
-    Recorded("기록 완료"), Notified("조건 도달 · 일반 알림")
+    Recorded("기록 완료"), Notified("일반 알림 게시 요청 완료"), NoticeUnknown("일반 알림 게시 미확인"),
+    NoticePending("일반 알림 게시 대기"), NoticeBlocked("일반 알림 게시 실패"), NoticeExpired("일반 알림 기한 만료")
 }
 
 data class RuleItem(val rule: AlarmRule, val status: RuleStatus)
@@ -81,16 +84,29 @@ data class HomeState(
 
 fun homeState(
     rules: List<AlarmRule>, configured: Boolean, status: String, checkedAt: Long, now: Long,
-    missingPermissions: Int = 0, storageError: String = ""
+    missingPermissions: Int = 0, storageError: String = "", events: List<StoredEvent> = emptyList()
 ): HomeState {
     val link = connectionState(configured, status, checkedAt, now)
+    val notices = events.asSequence().filter { it.event.options?.action == "notify" }
+        .associateBy { it.event.ruleId to it.event.activationId }
     val items = rules.filterNot { it.deleted }.map { rule ->
         val state = when {
             !rule.enabled && rule.syncState == "error" -> RuleStatus.OffError
             !rule.enabled && rule.syncState != "synced" -> RuleStatus.OffPending
             !rule.enabled -> RuleStatus.Off
             rule.serverTriggered && rule.options?.action == "record" -> RuleStatus.Recorded
-            rule.serverTriggered && rule.options?.action == "notify" -> RuleStatus.Notified
+            rule.serverTriggered && rule.options?.action == "notify" -> {
+                val local = notices[rule.id to rule.activationId]?.takeIf {
+                    it.event.ruleVersion == rule.version && (rule.consumedEventId == null || rule.consumedEventId == it.event.eventId)
+                }
+                when (local?.noticeAt(now)) {
+                    NoticeState.Posted -> RuleStatus.Notified
+                    NoticeState.Blocked -> RuleStatus.NoticeBlocked
+                    NoticeState.Pending -> RuleStatus.NoticePending
+                    NoticeState.Expired -> RuleStatus.NoticeExpired
+                    else -> RuleStatus.NoticeUnknown
+                }
+            }
             rule.serverTriggered -> RuleStatus.Reached
             rule.options?.endAt?.let { now >= it } == true -> RuleStatus.Expired
             rule.options?.startAt?.let { now < it } == true -> RuleStatus.Scheduled

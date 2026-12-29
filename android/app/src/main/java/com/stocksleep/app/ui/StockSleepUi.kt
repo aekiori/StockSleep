@@ -78,7 +78,7 @@ fun StockSleepRoot(app: StockSleepApp, resumed: Int, pickedSound: String?, onSou
     }
     val missing = remember(resumed, page) { AlarmController.readiness(context) }
     val home = homeState(snapshot.rules, settings.configured, status, checkedAt, clock, missing.size,
-        if (!repo.usable) snapshot.diagnostic else "")
+        if (!repo.usable) snapshot.diagnostic else "", events = snapshot.events)
     val selected = home.items.firstOrNull { it.rule.id == draft.id }
 
     fun navigate(next: Page) {

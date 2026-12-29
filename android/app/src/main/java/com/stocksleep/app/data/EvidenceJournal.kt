@@ -14,7 +14,7 @@ class EvidenceJournal(context: Context) {
         val row = JSONObject().put("observed_at", System.currentTimeMillis()).put("stage", stage).put("detail", detail)
             .put("events", JSONArray().apply { events.forEach { put(JSONObject().put("event_id", it.eventId)
                 .put("rule_id", it.ruleId).put("rule_version", it.ruleVersion).put("activation_id", it.activationId)
-                .put("local_test", it.isLocalTest).put("is_test", it.isTest)) } })
+                .put("local_test", it.isLocalTest).put("is_watchdog", it.isWatchdog).put("is_test", it.isTest)) } })
         FileOutputStream(file, true).use { it.write((row.toString() + "\n").toByteArray(Charsets.UTF_8)); it.fd.sync() }
         true
     } catch (_: Exception) { false }

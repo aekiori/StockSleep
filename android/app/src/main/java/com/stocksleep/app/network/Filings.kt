@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 internal fun AlarmState.canInspect(event: AlarmEvent) =
-    !event.isTest && !event.isLocalTest && event.options?.action == null &&
+    !event.isTest && !event.isLocalOnly && event.options?.action == null &&
         events.any { it.event == event && !it.dismissed && (it.audioStartedAt > 0 || it.playbackRequestedAt > 0) } &&
         events.any { !it.dismissed && !it.event.isTest && it.audioStartedAt > 0 }
 

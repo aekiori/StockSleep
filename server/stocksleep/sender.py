@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
@@ -17,11 +18,20 @@ class SendError(Exception):
         super().__init__(code)
 
 
+class _AcceptedOnCancel(asyncio.CancelledError):
+    """The dispatcher is stopping, but the SDK has returned a real receipt."""
+
+    def __init__(self, message_id: str):
+        super().__init__()
+        self.message_id = message_id
+
+
 class Sender(Protocol):
     ready: bool
     kind: str
 
     async def send(self, event: dict, token: str, now_ms: int) -> str: ...
+    async def send_watchdog(self, data: dict[str, str], token: str) -> str: ...
     def close(self) -> None: ...
 
 
@@ -30,6 +40,9 @@ class DisabledSender:
     kind = "unconfigured"
 
     async def send(self, event: dict, token: str, now_ms: int) -> str:
+        raise SendError("sender_unconfigured")
+
+    async def send_watchdog(self, data: dict[str, str], token: str) -> str:
         raise SendError("sender_unconfigured")
 
     def close(self) -> None:
@@ -69,8 +82,40 @@ class FirebaseSender:
                 priority="high", ttl=ttl, restricted_package_name="com.stocksleep.app"
             ),
         )
+        return await self._send_message(message)
+
+    async def send_watchdog(self, data: dict[str, str], token: str) -> str:
+        """Replaceable, short-lived heartbeat. Never use the price alert wire format."""
+        from firebase_admin import messaging
+
+        return await self._send_message(messaging.Message(
+            token=token, data=data,
+            android=messaging.AndroidConfig(
+                priority="normal", ttl=timedelta(seconds=75),
+                collapse_key=None if data.get("multipart") == "1" else "stocksleep-watchdog",
+                restricted_package_name="com.stocksleep.app",
+            ),
+        ))
+
+    async def _send_message(self, message) -> str:
+        from firebase_admin import messaging
+
+        operation = asyncio.create_task(asyncio.to_thread(messaging.send, message, app=self._app))
         try:
-            return await asyncio.to_thread(messaging.send, message, app=self._app)
+            return await asyncio.shield(operation)
+        except asyncio.CancelledError:
+            # Cancelling an await cannot stop the synchronous SDK thread.
+            # Drain it before releasing the attempt or closing the Firebase app.
+            drain = asyncio.gather(operation, return_exceptions=True)
+            while not drain.done():
+                try:
+                    await asyncio.shield(drain)
+                except asyncio.CancelledError:
+                    continue
+            receipt, = drain.result()
+            if isinstance(receipt, str):
+                raise _AcceptedOnCancel(receipt) from None
+            raise
         except messaging.UnregisteredError:
             raise SendError("fcm_unregistered", invalid_token=True) from None
         except Exception as error:
@@ -142,30 +187,45 @@ class OutboxDispatcher:
                 break
             claim = claims[0]
             event, attempt = claim["event"], claim["attempt"]
-            if not self.store.can_send(event["event_id"]):
-                self.store.complete_delivery(event["event_id"], attempt, skipped=True)
-                self.last_progress_at = self.store.clock()
-                continue
-            self.sending_event_id = event["event_id"]
-            self.send_started_at = self.store.clock()
-            self.last_progress_at = self.send_started_at
-            self.send_deadline_at = min(
-                event["expires_at"], self.send_started_at + self.SEND_PROGRESS_BUDGET_SECONDS * 1000
-            )
+            event_id = event["event_id"]
             try:
-                message_id = await self.sender.send(event, token, self.store.clock())
-            except SendError as error:
-                if error.invalid_token:
-                    self.store.invalidate_token(token)
-                delay = min(30_000, self.resend_seconds * 1000 * 2 ** min(attempt - 1, 3))
-                self.store.complete_delivery(event["event_id"], attempt, error_code=error.code, resend_ms=delay)
-                if error.invalid_token:
-                    break
-            else:
-                self.store.complete_delivery(
-                    event["event_id"], attempt, message_id=message_id, resend_ms=self.resend_seconds * 1000
+                if not self.store.can_send(event_id):
+                    self.store.complete_delivery(event_id, attempt, skipped=True)
+                    continue
+                self.sending_event_id = event_id
+                self.send_started_at = self.store.clock()
+                self.last_progress_at = self.send_started_at
+                self.send_deadline_at = min(
+                    event["expires_at"], self.send_started_at + self.SEND_PROGRESS_BUDGET_SECONDS * 1000
                 )
-                sent += 1
+                try:
+                    message_id = await self.sender.send(event, token, self.store.clock())
+                except SendError as error:
+                    delay = min(30_000, self.resend_seconds * 1000 * 2 ** min(attempt - 1, 3))
+                    self.store.complete_delivery(
+                        event_id, attempt, error_code=error.code, resend_ms=delay,
+                        invalid_token=token if error.invalid_token else None,
+                    )
+                    if error.invalid_token:
+                        break
+                else:
+                    self.store.complete_delivery(
+                        event_id, attempt, message_id=message_id, resend_ms=self.resend_seconds * 1000
+                    )
+                    sent += 1
+            except _AcceptedOnCancel as cancelled:
+                # Preserve a known acceptance, including after a concurrent
+                # phone ACK. A DB failure must not swallow task cancellation.
+                try:
+                    self.store.complete_delivery(
+                        event_id, attempt, message_id=cancelled.message_id, resend_ms=self.resend_seconds * 1000
+                    )
+                except Exception as error:
+                    logging.getLogger("stocksleep").error("Shutdown receipt write failed: %s", type(error).__name__)
+                raise
+            except BaseException:
+                self.store.interrupt_delivery(event_id, attempt)
+                raise
             finally:
                 self.last_progress_at = self.store.clock()
                 self.sending_event_id = self.send_started_at = self.send_deadline_at = None

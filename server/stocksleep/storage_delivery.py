@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass, field
 
 from .models import ACK_RANK
 from .storage_rules import NotFound
@@ -52,6 +53,9 @@ def expire(conn: sqlite3.Connection, now: int) -> None:
 
 def claim(conn: sqlite3.Connection, device_id: str, now: int, limit: int) -> list[dict]:
     expire(conn, now)
+    # Queue each *turn* by when it became eligible. A retry goes behind work
+    # already waiting, but a stream of newer events cannot keep overtaking it.
+    # Give a first attempt the tie at the same millisecond.
     rows = conn.execute(
         "SELECT o.*,e.payload FROM outbox o JOIN events e ON o.event_id=e.event_id "
         "JOIN rules r ON e.rule_id=r.rule_id "
@@ -59,14 +63,14 @@ def claim(conn: sqlite3.Connection, device_id: str, now: int, limit: int) -> lis
         "AND e.ack_stage IS NULL AND e.source_retracted_at IS NULL "
         "AND e.device_id=? "
         "AND r.deleted=0 AND r.version=e.rule_version AND r.activation_id=e.activation_id "
-        "ORDER BY e.detected_at,o.event_id LIMIT ?", (now, now, device_id, limit)
+        "ORDER BY o.next_attempt_at, o.attempts>0, e.detected_at, o.event_id LIMIT ?", (now, now, device_id, limit)
     ).fetchall()
     claimed = []
     for row in rows:
         attempt = row["attempts"] + 1
         conn.execute(
-            "UPDATE outbox SET status='sending',attempts=?,next_attempt_at=? WHERE event_id=?",
-            (attempt, now + 30_000, row["event_id"]),
+            "UPDATE outbox SET status='sending',attempts=? WHERE event_id=?",
+            (attempt, row["event_id"]),
         )
         conn.execute(
             "INSERT INTO outbox_attempts(event_id,attempt,started_at) VALUES (?,?,?)", (row["event_id"], attempt, now)
@@ -85,30 +89,59 @@ def can_send(conn: sqlite3.Connection, device_id: str, event_id: str, now: int) 
     return row is not None
 
 
-def complete(conn: sqlite3.Connection, device_id: str, event_id: str, attempt: int, now: int, *,
-             message_id: str | None, error_code: str | None, resend_ms: int, skipped: bool) -> None:
-    outcome = "skipped" if skipped else "error" if error_code else "fcm_accepted"
-    conn.execute(
-        "UPDATE outbox_attempts SET completed_at=?,outcome=?,error_code=?,fcm_message_id=? WHERE event_id=? AND attempt=?",
-        (now, outcome, error_code, message_id, event_id, attempt),
+@dataclass(frozen=True)
+class SendResult:
+    observed_at: int
+    message_id: str | None
+    error_code: str | None
+    resend_ms: int
+    skipped: bool
+    invalid_token: str | None = field(repr=False)
+
+
+def complete(conn: sqlite3.Connection, device_id: str, event_id: str, attempt: int,
+             result: SendResult | None, now: int) -> None:
+    """Finish only the attempt the dispatcher relinquished. None means no known outcome."""
+    if result is None:
+        outcome, observed, error, message = "interrupted", None, None, None
+        next_attempt = now
+    else:
+        observed, error, message = result.observed_at, result.error_code, result.message_id
+        outcome = "skipped" if result.skipped else "error" if error else "fcm_accepted"
+        next_attempt = observed + result.resend_ms
+    changed = conn.execute(
+        "UPDATE outbox_attempts SET completed_at=?,outcome=?,error_code=?,fcm_message_id=? "
+        "WHERE event_id=? AND attempt=? AND outcome IS NULL AND completed_at IS NULL",
+        (observed, outcome, error, message, event_id, attempt),
     )
-    # A concurrent OFF/ACK/correction cannot be undone by a send receipt.
-    if skipped:
-        conn.execute(
-            "UPDATE outbox SET status='expired' WHERE event_id=? AND status='sending' AND "
-            "event_id IN (SELECT event_id FROM events WHERE expires_at<=?)", (event_id, now)
-        )
+    if not changed.rowcount:
+        # The original transaction may have committed despite an I/O error.
+        # A repeated completion must not overwrite history or move a later claim.
         return
+    # ACK, OFF, replacement and correction change status in their own transaction.
+    # Never resurrect them. A receipt can still be evidence for a terminal row.
+    conn.execute(
+        "UPDATE outbox SET status=CASE WHEN (SELECT expires_at FROM events WHERE event_id=?)<=? "
+        "THEN 'expired' ELSE ? END,next_attempt_at=?,last_error=? "
+        "WHERE event_id=? AND attempts=? AND status='sending'",
+        (event_id, now, "accepted" if message is not None else "pending", next_attempt, error, event_id, attempt),
+    )
+    if result is None or result.skipped:
+        return
+    if result.invalid_token is not None:
+        conn.execute(
+            "UPDATE devices SET token_invalid=1 WHERE device_id=? AND fcm_token=?",
+            (device_id, result.invalid_token),
+        )
+    if message is not None:
+        conn.execute(
+            "UPDATE outbox SET fcm_accepted_at=? WHERE event_id=? "
+            "AND (fcm_accepted_at IS NULL OR fcm_accepted_at>?)", (observed, event_id, observed)
+        )
     conn.execute(
         "INSERT INTO delivery_state(device_id,last_attempt_at,last_accepted_at,last_error,last_error_at) VALUES (?,?,?,?,?) "
         "ON CONFLICT(device_id) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,"
         "last_accepted_at=COALESCE(excluded.last_accepted_at,delivery_state.last_accepted_at),"
         "last_error=excluded.last_error,last_error_at=excluded.last_error_at",
-        (device_id, now, now if message_id is not None else None, error_code, now if error_code else None),
-    )
-    conn.execute(
-        "UPDATE outbox SET status=?,next_attempt_at=?,last_error=?,"
-        "fcm_accepted_at=CASE WHEN ? IS NOT NULL THEN ? ELSE fcm_accepted_at END "
-        "WHERE event_id=? AND status='sending'",
-        ("pending" if error_code else "accepted", now + resend_ms, error_code, message_id, now, event_id),
+        (device_id, observed, observed if message is not None else None, error, observed if error else None),
     )

@@ -221,6 +221,8 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], int] = u
             if start_workers:
                 tasks.append(asyncio.create_task(runtime.run_outbox()))
                 tasks.append(asyncio.create_task(runtime.night.observe()))
+                if runtime.night.feed:
+                    tasks.append(asyncio.create_task(runtime.night.watchdog.run()))
                 if settings.live_enabled:
                     tasks.append(asyncio.create_task(runtime.night.maintain_history()))
                 if runtime.feed:
@@ -281,7 +283,7 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], int] = u
             # Keep the KIS socket and 5-second relay heartbeat responsive. Session
             # mutations run on this loop so the feed's wake signal is thread-safe.
             night = current().night
-            if body.night.op in ("start", "stop"):
+            if body.night.op in ("start", "stop", "watchdog"):
                 return night.handle(body)
             return await asyncio.to_thread(night.handle, body)
         store.register_device(body.fcm_token)

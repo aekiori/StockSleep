@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.stocksleep.app.StockSleepApp
 import com.stocksleep.app.alarm.AlarmController
 import com.stocksleep.app.core.alertTitle
+import com.stocksleep.app.core.alertDetails
 import com.stocksleep.app.core.condition
 import com.stocksleep.app.network.canInspect
 import kotlinx.coroutines.delay
@@ -85,7 +86,10 @@ fun RingingContent(app: StockSleepApp, onStopped: () -> Unit) {
                     Surface(Modifier.fillMaxWidth(), shape = cardShape) {
                         Column(Modifier.padding(20.dp)) {
                             Text(event.alertTitle(), style = fonts.headlineSmall, modifier = Modifier.semantics { heading() })
-                            if (event.isLocalTest) {
+                            if (event.isWatchdog) {
+                                Note(event.alertDetails(), Modifier.padding(top = 12.dp))
+                                Note("확인 기한 경과 · ${time(event.detectedAt)}")
+                            } else if (event.isLocalTest) {
                                 Note("이 기기에서 예약한 시험이에요. 원격 수신과 주가 감시는 따로 확인해야 해요.",
                                     Modifier.padding(top = 12.dp))
                             } else {

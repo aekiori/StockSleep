@@ -23,8 +23,9 @@ class StockSleepApp: Application() {
         night = NightManager(this, repository, sync)
         repository.onPairingChanged = { night.reset() }
         AlarmNotifications.createChannel(this)
-        repository.onMutation = { sync.changes() }
+        repository.onMutation = { sync.changes(); night.refreshWatch() }
         repository.onRingingChanged = { AlarmService.refreshRunning(this) }
+        night.refreshWatch(restore = true)
         sync.schedulePeriodic()
         refreshFcmToken()
     }

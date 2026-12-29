@@ -2,6 +2,8 @@ package com.stocksleep.app.core
 
 import com.stocksleep.app.data.SnapshotCodec
 import com.stocksleep.app.network.*
+import com.stocksleep.app.ui.RuleStatus
+import com.stocksleep.app.ui.homeState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -76,9 +78,34 @@ class NightConditionTest {
             val result = accept(e)
             assertTrue("$name ${result.reason}", result.accepted)
             val encoded = SnapshotCodec.encode(result.state)
-            assertEquals(3, JSONObject(encoded).getInt("schema"))
+            assertEquals(name, if (e.options?.action == "notify") 5 else 3, JSONObject(encoded).getInt("schema"))
             assertEquals(result.state, SnapshotCodec.decode(encoded))
         }
+    }
+
+    @Test fun oldNotificationWithoutPostEvidenceStaysUnknownEvenOnAnUnexpiredRedelivery() {
+        val e = event("combined")
+        assertEquals("notify", e.options?.action)
+        val consumed = rule(e).copy(serverTriggered = true)
+        val fresh = accept(e).state.copy(rules = listOf(consumed))
+        val snapshot = JSONObject(SnapshotCodec.encode(fresh))
+        assertEquals(5, snapshot.getInt("schema"))
+        assertEquals(NoticeState.Pending, fresh.noticeFor(e, e.detectedAt))
+        snapshot.put("schema", 3)
+        invalid { SnapshotCodec.decode(snapshot.toString()) }
+        // v3 recorded the receipt and excluded it from ringing, with no notification outcome.
+        snapshot.getJSONArray("events").getJSONObject(0).remove("notice")
+        val legacy = SnapshotCodec.decode(snapshot.toString())
+        assertEquals(e, legacy.events.single().event)
+        assertNull(legacy.events.single().notice)
+        assertFalse(legacy.events.single().pendingNotice)
+        val retry = AlarmStateMachine.accept(legacy, e, e.expiresAt - 1)
+        assertFalse(retry.accepted)
+        assertNull(retry.state.noticeFor(e, e.expiresAt - 1))
+        assertTrue(retry.state.ringing.isEmpty())
+        val home = homeState(legacy.rules, true, "", 0, e.detectedAt, events = legacy.events)
+        assertEquals(RuleStatus.NoticeUnknown, home.items.single().status)
+        assertEquals(legacy, SnapshotCodec.decode(SnapshotCodec.encode(legacy)))
     }
 
     @Test fun openComparesActualOpenWithScheduledPreviousCloseNotTrigger() {

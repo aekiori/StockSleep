@@ -49,6 +49,28 @@ def test_expired_event_never_calls_firebase(store, clock, monkeypatch):
         asyncio.run(sender.send(event, "fixture-token", clock()))
 
 
+@pytest.mark.parametrize("multipart, collapse_key", [(False, "stocksleep-watchdog"), (True, None)])
+def test_watchdog_is_normal_priority_data_only_and_does_not_collapse_distinct_parts(
+        monkeypatch, multipart, collapse_key):
+    captured = []
+
+    def capture(message, *, app):
+        captured.append(message)
+        return "fixture-watchdog"
+
+    monkeypatch.setattr(messaging, "send", capture)
+    sender = FirebaseSender.__new__(FirebaseSender)
+    sender._app = object()
+    payload = {"session_id": "fixture", **({"multipart": "1"} if multipart else {})}
+    assert asyncio.run(sender.send_watchdog(payload, "fixture-token")) == "fixture-watchdog"
+    message, = captured
+    assert message.data == payload and message.token == "fixture-token"
+    assert message.notification is None and message.android.notification is None
+    assert message.android.priority == "normal" and message.android.ttl == timedelta(seconds=75)
+    assert message.android.collapse_key == collapse_key
+    assert message.android.restricted_package_name == "com.stocksleep.app"
+
+
 def test_firebase_error_body_is_sanitized(store, clock, monkeypatch):
     store.write_rule("a", rule())
     event = store.ingest(tick(clock, "99"), 60_000)[0]

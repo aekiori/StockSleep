@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
+from stocksleep import __version__
 from stocksleep.app import Runtime
 from stocksleep.config import Settings
 from stocksleep.filings import Filings, summarize
@@ -166,7 +167,7 @@ def test_filings_opt_in_public_identity_cache_and_safe_provenance():
 
     def supply(req):
         calls.append(req)
-        assert req.headers["User-Agent"] == "StockSleep/0.6.0 test@example.invalid"
+        assert req.headers["User-Agent"] == f"StockSleep/{__version__} test@example.invalid"
         assert "Authorization" not in req.headers and not req.url.query
         if req.url.host == "www.sec.gov" and req.url.path == "/files/company_tickers.json":
             return httpx.Response(200, json={"0": {"ticker": "ABCD", "cik_str": 123456}})

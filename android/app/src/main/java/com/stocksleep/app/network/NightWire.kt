@@ -156,7 +156,7 @@ internal fun Delivery.phoneReceipt(rows: List<StoredEvent>, test: Boolean): Stor
     rows.singleOrNull { row ->
         val event = row.event
         event.eventId == eventId && event.ruleId == ruleId && event.symbol == symbol && event.conditionIndex == winner &&
-            event.isTest == test && !event.isLocalTest && event.detectedAt == detected && event.marketEventTime == market &&
+            event.isTest == test && !event.isLocalOnly && event.detectedAt == detected && event.marketEventTime == market &&
             (event.options?.action ?: "ring") == action && event.triggerPrice.toBigDecimal().compareTo(price.toBigDecimal()) == 0
     }
 

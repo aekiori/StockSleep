@@ -132,8 +132,13 @@ def report(history: History, conn, status: dict):
         if "conditions" in body:
             stats = {**stats, "conditions": body["conditions"],
                      "max_moves": [measure(item)["max_move_percent"] for item in body["conditions"]]}
+        # Older outboxes could miss an acceptance racing an ACK or retain
+        # only the latest retry. Recover the earliest successful completion
+        # without changing delivery state or inferring acceptance from an ACK.
         row = conn.execute(
-            "SELECT e.*,o.status,o.fcm_accepted_at,? AS report_now FROM events e LEFT JOIN outbox o USING(event_id) "
+            "SELECT e.*,o.status,COALESCE((SELECT MIN(a.completed_at) FROM outbox_attempts a "
+            "WHERE a.event_id=e.event_id AND a.outcome='fcm_accepted'),o.fcm_accepted_at) AS fcm_accepted_at,"
+            "? AS report_now FROM events e LEFT JOIN outbox o USING(event_id) "
             "WHERE e.device_id=? AND e.rule_id=? AND e.activation_id=? AND e.detected_at BETWEEN ? AND ?",
             (now, history.scope[0], entry["rule_id"], entry["activation"], start, end),
         ).fetchone()

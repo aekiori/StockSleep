@@ -22,7 +22,13 @@ class SyncCoordinator(private val context: Context, private val repository: Alar
     val status = engine.status.asStateFlow()
     val checkedAt = engine.checkedAt.asStateFlow()
 
-    fun syncNow() = submit(full = true)
+    fun syncNow() {
+        // Foreground refresh also recovers a post interrupted before its outcome was persisted.
+        scope.launch {
+            OrdinaryNotifications.retryPrices(context, repository)
+            submit(full = true)
+        }
+    }
     internal fun changes() = submit(full = false)
     private fun submit(full: Boolean) {
         if (!repository.connection.value.configured || !repository.usable) {
@@ -43,7 +49,10 @@ class SyncCoordinator(private val context: Context, private val repository: Alar
             PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).build())
     }
     suspend fun syncBlocking(): Boolean = pump.request(full = true, barrier = true).await()
-    internal suspend fun scheduled(recovery: Boolean) = pump.request(full = !recovery).await()
+    internal suspend fun scheduled(recovery: Boolean): Boolean {
+        OrdinaryNotifications.retryPrices(context, repository)
+        return pump.request(full = !recovery).await()
+    }
 
     suspend fun searchInstruments(query: String): List<Instrument> = withContext(Dispatchers.IO) {
         val settings = repository.connection.value

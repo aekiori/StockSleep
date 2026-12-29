@@ -83,7 +83,7 @@ class NightEditorTest {
             rule.copy(options = RuleOptions(action = "notify"), serverTriggered = true))
         val state = homeState(rows, true, connectionHealthStatus(true,true,true,true,true), now, now)
         assertEquals(0, state.activeCount)
-        assertEquals(listOf(RuleStatus.Scheduled, RuleStatus.Expired, RuleStatus.Recorded, RuleStatus.Notified), state.items.map { it.status })
+        assertEquals(listOf(RuleStatus.Scheduled, RuleStatus.Expired, RuleStatus.Recorded, RuleStatus.NoticeUnknown), state.items.map { it.status })
         assertTrue(activeSymbols(rows, now).isEmpty())
         assertEquals(setOf("AAPL"), activeSymbols(rows, now, true))
         val peer = rule.copy(options = RuleOptions(peerSymbol = "QQQ", peerDirection = "rise", peerPercent = "1"))

@@ -5,6 +5,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -100,6 +101,7 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
         if (busy) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
+                client.refreshWatch()
                 now = System.currentTimeMillis()
                 hasBluetooth = bluetooth(context)
                 refreshing = true
@@ -134,6 +136,20 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
             finally { busy = false }
         }
     }
+    fun changeWatch(minutes: Int?) {
+        if (busy) return
+        busy = true
+        commandFailure = ""
+        scope.launch {
+            try { client.setWatch(minutes) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { commandFailure = nightError(e) }
+            finally {
+                now = System.currentTimeMillis()
+                busy = false
+            }
+        }
+    }
     NightContent(
         current = session, latest = health, now = now, symbols = symbols, configured = connection.configured,
         sites = sites, missing = missing, hasBluetooth = hasBluetooth, lastSoundConfirmedAt = state.lastSoundConfirmedAt,
@@ -141,7 +157,7 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
         lastCheck = client.lastCheck, lastObservation = client.lastObservation, failure = failure,
         commandFailure = commandFailure, busy = busy, refreshing = refreshing, onMorning = onMorning,
         onSettings = onSettings, back = back, onSession = ::changeSession, retry = { refresh++ },
-        onAlerts = { optedIn = it; client.alerts(it) }
+        onAlerts = { optedIn = it; client.alerts(it) }, watch = client.watch, onWatch = ::changeWatch
     )
 }
 
@@ -151,7 +167,8 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
     pending: String? = null, savedActive: String? = null, lastCheck: Long = 0, lastObservation: String? = null,
     failure: String = "", commandFailure: String = "", busy: Boolean = false, refreshing: Boolean = false,
     onMorning: () -> Unit, onSettings: () -> Unit, back: () -> Unit, onSession: (String?) -> Unit,
-    retry: () -> Unit, onAlerts: (Boolean) -> Unit
+    retry: () -> Unit, onAlerts: (Boolean) -> Unit,
+    watch: WatchView = WatchView(), onWatch: (Int?) -> Unit = {}
 ) {
     val running = current?.live(now) == true
     val stopId = if (running) current?.id else if (current == null) savedActive else null
@@ -192,6 +209,7 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
                     } else PrimaryAction("연결 설정 열기", "night_pair", onClick = onSettings)
                 }
             }
+            WatchPanel(watch, running && current?.test == false, busy, now, onWatch)
             Panel("연결과 전달") {
                 Reading("PC 연결", if (sites) flag(latest?.pcOnline, "중계 응답 확인", "연결 끊김")
                     else if (fresh) "직접 연결 확인" else "미확인", latest?.pcOnline == false)
@@ -241,10 +259,50 @@ private fun flag(value: Boolean?, yes: String, no: String) = when (value) {
                 ToggleLine("오래 끊기면 일반 알림", optedIn, "night_loss") { onAlerts(it) }
                 Note("개인 중계에 연결된 취침 기록 중에만 확인해요. 폰이 두 번 이상 PC 또는 시세 단절을 확인하면 일반 알림을 보내요.")
                 Note("Android에 약 15분 간격으로 요청해요. 절전이나 통신 상태에 따라 늦어지거나 확인하지 못할 수 있어요.")
-                if (!sites) Note("현재 연결은 개인 중계가 아니어서 장애 확인을 쓸 수 없어요.")
+                if (!sites) Note("일반 장애 알림은 개인 중계 연결에서만 쓸 수 있어요.")
                 if (lastCheck > 0) Note("${time(lastCheck)} · ${lastObservation.orEmpty()}")
             }
             DetailRow(Mark.Rise, "아침 리포트", "최근 관측과 전달 내역", "night_morning", onMorning)
+        }
+    }
+}
+
+@Composable private fun WatchPanel(view: WatchView, running: Boolean, busy: Boolean, now: Long, onWatch: (Int?) -> Unit) {
+    var minutes by remember { mutableIntStateOf(15) }
+    val plan = view.plan
+    Panel("감시 확인이 끊기면 깨우기") {
+        Note("이번 취침 기록의 미국 정규장에만 적용돼요. 기상 알람별로 PC의 시세 구독과 발송 상태를 확인해요.")
+        Note("폰만 오프라인이거나 절전으로 신호가 늦어도 울릴 수 있어요. 시스템 상태에 따라 경보도 늦어질 수 있어요.")
+        view.error?.let { Note(it, error = true) }
+        if (plan == null) {
+            if (running) {
+                Text("정상 확인을 기다릴 시간", style = fonts.bodyMedium)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    watchMinutes.forEach { n ->
+                        FilterChip(selected = n == minutes, onClick = { minutes = n },
+                            label = { Text("${n}분") }, enabled = !busy, modifier = Modifier.testTag("watch_minutes_$n"))
+                    }
+                }
+                PrimaryAction("이번 취침에만 켜기", "watch_enable", !busy, Mark.Moon) { onWatch(minutes) }
+            } else Note("꺼짐 · 실제 취침 기록을 시작한 뒤 선택할 수 있어요.")
+        } else {
+            val due = plan.dueAt
+            val active = plan.targets.values.filter { now in it.from until it.until }
+            val confirmed = active.count { it.confirmed > 0L && it.warned == 0L && now - it.confirmed < plan.minutes * 60_000L }
+            Reading("대기 시간", "${plan.minutes}분")
+            Reading("정상 신호", if (active.isEmpty()) "감시 시간 대기" else "${active.size}건 중 ${confirmed}건 확인",
+                active.size > confirmed)
+            if (active.any { it.confirmed == 0L }) Note("아직 첫 정상 신호를 받지 못한 기상 알람이 있어요.", error = true)
+            active.map { it.confirmed }.filter { it > 0L }.minOrNull()?.let {
+                Reading(if (active.size > 1) "가장 오래된 확인" else "마지막 확인", time(it))
+            }
+            if (view.error == null && due != null) Reading("다음 확인 기한", time(due), now >= due)
+            if (active.any { it.warned > 0 }) Note("경보를 보냈어요. 새 정상 신호가 와야 같은 알람의 경보를 다시 예약해요.")
+            if (due == null && active.none { it.warned > 0 }) Note("남은 감시 시간이 짧아 추가 예약이 없어요.")
+            Reading("정규장 감시 종료", time(plan.end))
+            OutlinedButton(onClick = { onWatch(null) }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().testTag("watch_disable")) { Text("이번 취침 경보 끄기") }
         }
     }
 }

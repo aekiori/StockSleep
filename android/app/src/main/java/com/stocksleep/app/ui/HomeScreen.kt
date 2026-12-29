@@ -153,7 +153,7 @@ private fun RuleCard(item: RuleItem, edit: () -> Unit, toggle: (Boolean) -> Unit
     val accent = if (rule.armed) palette.primary else palette.onSurfaceVariant
     val statusColor = when (item.status) {
         RuleStatus.Monitoring -> palette.primary
-        RuleStatus.Error, RuleStatus.OffError, RuleStatus.Reached -> palette.error
+        RuleStatus.Error, RuleStatus.OffError, RuleStatus.Reached, RuleStatus.NoticeBlocked, RuleStatus.NoticeExpired -> palette.error
         else -> palette.onSurfaceVariant
     }
     Surface(onClick = edit, shape = cardShape, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()
@@ -212,6 +212,8 @@ private fun RuleCard(item: RuleItem, edit: () -> Unit, toggle: (Boolean) -> Unit
                     }
                 }
             }
+            if (item.status == RuleStatus.NoticeBlocked)
+                Note("알림 권한과 주가 일반 알림 채널을 확인해 주세요. 기한 안에 앱을 다시 열면 재시도해요.", Modifier.padding(top = 7.dp), error = true)
             if (!rule.instrumentValidated && rule.armed && !active)
                 Note("직접 입력 · 종목 확인 대기", Modifier.padding(top = 7.dp))
         }

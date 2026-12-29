@@ -95,7 +95,7 @@ object AlarmController {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (!manager.areNotificationsEnabled() || (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) add("알림 허용 필요")
         if (Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) add("전체 화면 알림 접근 필요")
-        if (Build.VERSION.SDK_INT >= 31 && !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) add("알람 및 리마인더 접근 필요 · 로컬 잠금 시험용")
+        if (Build.VERSION.SDK_INT >= 31 && !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) add("알람 및 리마인더 접근 필요 · 기기 시험과 감시 확인 경보용")
         if (manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) add("방해금지 중 · 시스템에서 알람 허용을 확인해 주세요")
         val channel = manager.getNotificationChannel(AlarmNotifications.CHANNEL)
         if (channel != null && channel.importance < NotificationManager.IMPORTANCE_HIGH) add("반복 가격 알람 채널을 높은 중요도로 허용해 주세요")

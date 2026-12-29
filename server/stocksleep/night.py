@@ -14,6 +14,7 @@ from .night_history import History, PULSE_MS
 from .night_replay import ReplayJobs
 from .night_report import report
 from .store import NotFound
+from .watchdog import Watchdog
 
 
 class NightService:
@@ -23,6 +24,7 @@ class NightService:
         self.jobs = ReplayJobs(self.history)
         self.filings = Filings(os.environ.get("STOCKSLEEP_SEC_CONTACT", "") if runtime.settings.live_enabled else "")
         self.feed = runtime.feed if isinstance(runtime.feed, KisFeed) else None
+        self.watchdog = Watchdog(self)
         self.journal_error = False
         self.archive_error = False
         # run-pc-server owns the real Windows idle-sleep request, for the entire

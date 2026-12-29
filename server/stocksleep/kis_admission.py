@@ -74,17 +74,18 @@ class TradeAdmission:
                 self.journal_errors += 1
                 logging.getLogger("stocksleep.kis").error("KIS observation journal write failed")
 
-    def gap(self, symbols: set[str], reason: str) -> None:
+    def gap(self, symbols: set[str], reason: str, *, missed_at: int | None = None) -> None:
         if not symbols:
             return
         now = self.context.clock()
-        opening, _ = session_anchors(datetime.fromtimestamp(now / 1000, NEW_YORK).date())
-        regular = session_status(now) == "regular_open"
+        anchor = now if missed_at is None else missed_at
+        opening, _ = session_anchors(datetime.fromtimestamp(anchor / 1000, NEW_YORK).date())
+        regular = session_status(anchor) == "regular_open"
         for symbol in symbols:
             last = self.observed.pop(symbol, None)
             if symbol not in self.gap_since and opening is not None and regular:
                 # The previous day's last print cannot start this session's gap.
-                self.gap_since[symbol] = min(now, max(opening, last[1])) if last else now
+                self.gap_since[symbol] = min(now, max(opening, last[1] if last else anchor))
                 self.gap_count += 1
                 self.last_gap = {"symbol": symbol, "started_at": self.gap_since[symbol],
                                  "noticed_at": now, "reason": reason, "ended_at": None,
@@ -130,14 +131,21 @@ class TradeAdmission:
             raise ProviderError("provider_not_ready")
         if market < subscribed_at:
             raise ProviderError("before_subscription")
-        max_age = self.context.settings.max_trade_age_seconds
-        if not max_age or now - market > max_age * 1000:
-            raise ProviderError("stale_trade")
         if market > now + self.context.settings.future_tolerance_ms:
             raise ProviderError("future_trade")
         if (session_status(market) != "regular_open"
                 or item.day != datetime.fromtimestamp(now / 1000, NEW_YORK).strftime("%Y%m%d")):
             raise ProviderError("outside_regular_session")
+        max_age = self.context.settings.max_trade_age_seconds
+        if not max_age or now - market > max_age * 1000:
+            # A replay after reconnect is not proof of a lost first trade.
+            if symbol not in self.observed and symbol not in self.gap_since:
+                self._check_sequence(item)
+            raise ProviderError("stale_trade")
+        return self._check_sequence(item)
+
+    def _check_sequence(self, item: Print) -> bool:
+        symbol, market = item.tick.symbol, item.tick.market_time_ms
         high = self.latest.get(symbol)
         if high:
             if market < high.tick.market_time_ms:
@@ -173,9 +181,10 @@ class TradeAdmission:
             previous = last[0]
             # A sparse symbol can go minutes between prints on a healthy
             # stream. Per-print freshness cannot shorten the user's window.
-            if item.day != previous.day:
-                self.store.reset_movement_history({symbol})
-            elif item.total - previous.total != item.volume:
+            # Movement and condition windows already enforce market-day
+            # boundaries. Resetting the entire rule on each leg's first print
+            # would also erase the other leg's new-day reference.
+            if item.day == previous.day and item.total - previous.total != item.volume:
                 # A skipped, aggregated or corrected volume is ambiguous.
                 # Retain the new qualifying price, never bridge the interval.
                 self.gap({symbol}, "volume_discontinuity")
@@ -194,13 +203,20 @@ class TradeAdmission:
     def process_frame(self, frame: str) -> list[dict]:
         events = []
         for fields in records(frame):
+            item = None
             try:
-                events.extend(self._admit(parse_print(fields)))
+                item = parse_print(fields)
+                events.extend(self._admit(item))
             except ProviderError as error:
                 reason = str(error)
                 self.rejections[reason] += 1
                 symbol = fields[1]
-                if symbol in self.observed and reason not in {
+                if item is not None and reason in {"stale_trade", "delivery_not_ready"}:
+                    # A verified regular print can be missed before a single
+                    # observation, between pulses, or just after market close.
+                    if symbol not in self.gap_since:
+                        self.gap({symbol}, reason, missed_at=item.tick.market_time_ms)
+                elif symbol in self.observed and reason not in {
                     "duplicate_or_reversed_volume", "out_of_order", "non_regular_market_type",
                     "unconfirmed_instrument", "before_subscription",
                 }:

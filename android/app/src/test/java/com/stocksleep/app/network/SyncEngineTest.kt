@@ -102,6 +102,145 @@ private class Rig(initial: AlarmState = seed(2,false)) : SyncTransport {
     }
 }
 
+class HandoffSyncTest {
+    private val event = AlarmEvent("event","r1",1,"a1","AAPL","111.50","100","lte",now,now,now+300_000)
+    private fun received(notify: Boolean = false): AlarmState {
+        val options = if (notify) RuleOptions(action="notify") else null
+        val row = seed(1,false).rules.single().copy(options=options)
+        val decision = AlarmStateMachine.accept(AlarmState(rules=listOf(row)),event.copy(options=options),now)
+        assertTrue(decision.accepted)
+        val saved = decision.state.copy(rules=listOf(row.copy(serverTriggered=true,monitoring=false)),
+            pendingAcks=listOf(ack("received","event")))
+        return SnapshotCodec.decode(SnapshotCodec.encode(saved))
+    }
+
+    @Test fun coldPollingDoesNotEndRetryBeforeHandoffOrSpinWhileWaiting() {
+        val saved = received()
+        for (change in listOf<(AlarmState) -> AlarmState>(
+            { AlarmStateMachine.recordPlayback(it,now+5) },
+            { AlarmStateMachine.recordFailure(it,"focus") },
+            { AlarmStateMachine.manualDismiss(it,now+5) { "off" } }
+        )) {
+            val r = Rig(saved)
+            assertTrue(r.run())
+            assertFalse("received" in r.calls)
+            assertTrue(AlarmStateMachine.canResumeKnownEvent(r.state,event))
+            r.clear()
+            assertFalse(r.engine.pending())
+            assertTrue(r.run(false))
+            assertTrue(r.calls.isEmpty())
+            r.ledger.replaceLocal(change(r.state),settings)
+            assertTrue(r.engine.pending())
+            assertTrue(r.run(false))
+            assertEquals("received",r.calls.first())
+            assertTrue(r.calls[1] in listOf("playback_requested","playback_failed","dismissed"))
+            assertTrue(r.state.pendingAcks.isEmpty())
+        }
+    }
+
+    @Test fun pendingOrBlockedNoticeIsRetriedOnlyForTheExactLiveActivation() {
+        val saved = received(true)
+        val row = saved.events.single()
+        val notice = row.event
+        fun status(state: AlarmState, at: Long = now) = homeState(state.rules,true,"",0,at,events=state.events).items.single().status
+        assertEquals(NoticeState.Pending,saved.noticeFor(notice,now))
+        assertNull(saved.noticeFor(notice.copy(triggerPrice="99"),now))
+        assertEquals(RuleStatus.NoticePending,status(saved))
+        assertTrue(saved.ringing.isEmpty())
+        for ((outcome, expected) in listOf(NoticeState.Blocked to RuleStatus.NoticeBlocked,
+            NoticeState.Posted to RuleStatus.Notified, null to RuleStatus.NoticeUnknown)) {
+            val copy = saved.copy(events=listOf(row.copy(notice=outcome)))
+            val restored = SnapshotCodec.decode(SnapshotCodec.encode(copy))
+            assertEquals(expected,status(restored))
+            if (outcome == NoticeState.Blocked) {
+                assertEquals(outcome,restored.noticeFor(notice,now))
+                assertTrue(restored.sendableAcks(settings,now).isEmpty())
+                assertEquals(RuleStatus.NoticeExpired,status(restored,event.expiresAt))
+                assertEquals(NoticeState.Expired,restored.noticeFor(notice,event.expiresAt))
+                assertEquals(restored.pendingAcks,restored.sendableAcks(settings,event.expiresAt))
+            } else {
+                assertNull(restored.noticeFor(notice,now))
+                assertEquals(restored.pendingAcks,restored.sendableAcks(settings,now))
+            }
+        }
+        for (changed in listOf(AlarmStateMachine.setEnabled(saved,"r1",false,"off"),
+            AlarmStateMachine.delete(saved,"r1","delete"),
+            AlarmStateMachine.save(saved,"r1","AAPL","95","lte","",true).first,
+            settings.copy(deviceId="next").stateForConnectionChange(settings,saved) { "new" })) {
+            assertEquals(NoticeState.Cancelled,changed.events.single().notice)
+            assertNull(changed.noticeFor(notice,now))
+        }
+    }
+
+    @Test fun watchdogIsLocalDurableAndNeverConsumesAPriceRuleOrQueuesAPriceAck() {
+        val local = event.copy(eventId="watchdog-16af3daf-1ed0-4fb1-8c6c-6a698eb00bb1",ruleId="__watchdog__",
+            symbol="WATCHDOG",targetPrice="1",triggerPrice="1",activationId="session",isWatchdog=true)
+        val original = seed(1,false)
+        val persisted = original.copy(events=listOf(StoredEvent(local,receivedAt=now)))
+        val bytes = SnapshotCodec.encode(persisted)
+        assertEquals(5,JSONObject(bytes).getInt("schema"))
+        val restored = SnapshotCodec.decode(bytes)
+        assertEquals(listOf(local),restored.ringing)
+        assertFalse(AlarmStateMachine.accept(original,local,now).accepted)
+        assertFalse(AlarmStateMachine.canResumeKnownEvent(restored,local))
+        val requested = AlarmStateMachine.recordPlayback(restored,now+1)
+        val failed = AlarmStateMachine.recordFailure(requested,"playback")
+        val stopped = AlarmStateMachine.manualDismiss(failed,now+2) { error("unexpected price rearm") }
+        assertTrue(stopped.pendingAcks.isEmpty())
+        assertEquals(original.rules,stopped.rules)
+        assertEquals(now+2,stopped.events.single().dismissedAt)
+        assertTrue(SnapshotCodec.decode(SnapshotCodec.encode(stopped)).ringing.isEmpty())
+        assertTrue(runCatching { SnapshotCodec.decode(JSONObject(bytes).put("schema",4).toString()) }.isFailure)
+    }
+
+    @Test fun kisPerSymbolHealthVetoesStalePrimaryPeerAndExpiredRelayCacheWithoutPromotingNegativeList() {
+        val row = seed(1,false).rules.single().copy(options=RuleOptions(peerSymbol="SPY",peerDirection="rise",peerPercent="1"))
+        val r = Rig(AlarmState(rules=listOf(row)))
+        fun symbol() = JSONObject().put("state","fresh").put("subscribed",true)
+            .put("eligible_trade_age_ms",4999).put("last_eligible_market_event_time",now-4999).put("last_eligible_received_at",now-4999)
+        val symbols = JSONObject().put("AAPL",symbol()).put("SPY",symbol()).put("MSFT",symbol())
+        r.health.getJSONObject("provider").put("kind","kis").put("symbols",symbols).put("max_trade_age_seconds",5)
+        fun expect(active: Boolean) {
+            assertTrue(r.run())
+            assertEquals(active,r.state.rules.single().monitoring)
+        }
+        expect(true)
+        for (name in listOf("AAPL","SPY")) {
+            symbols.getJSONObject(name).put("state","no_recent_eligible_trade")
+            expect(false)
+            symbols.remove(name)
+            expect(false)
+            symbols.put(name,symbol())
+            expect(true)
+        }
+        r.health.getJSONObject("provider").put("kind","alpaca")
+        symbols.getJSONObject("AAPL").put("subscribed",false)
+        expect(false)
+        symbols.put("AAPL",symbol())
+        expect(true)
+        r.health.put("relay",JSONObject().put("pc_online",true))
+        r.clock += 2
+        expect(false)
+        r.clock = now
+        r.remote.getValue(row.id).put("monitoring",false)
+        expect(false)
+    }
+
+    @Test fun incrementalEditRevokesAnUnrelatedExpiredQuoteWithoutRefreshingItsConfirmation() {
+        val r = Rig(seed(2,false))
+        assertTrue(r.run())
+        val confirmed = r.state.rules.first().lastSyncAt
+        r.clear()
+        r.save(AlarmStateMachine.setEnabled(r.state,"r2",true,"other"))
+        r.health.getJSONObject("provider").put("kind","kis").put("max_trade_age_seconds",5)
+            .put("symbols",JSONObject().put("AAPL",JSONObject().put("state","no_recent_eligible_trade")))
+        assertTrue(r.run(false))
+        assertFalse("/v1/rules" in r.calls)
+        assertEquals(confirmed,r.state.rules.first().lastSyncAt)
+        assertFalse(r.state.rules.first().monitoring)
+    }
+}
+
 class GroupSyncTest {
     private fun one() = AlarmDraft(symbol = "AAPL", mode = "rise", minutes = "1", percent = "1")
         .addCondition().plan(now).apply(AlarmState()).first
@@ -462,7 +601,7 @@ class SyncEngineTest {
         assertEquals(listOf(old,existing),r.state.pendingAcks)
     }
 
-    @Test fun eventArrivingDuringReadbackKeepsPlaybackAndConsumptionAndGetsFirstAvailableAck() {
+    @Test fun eventArrivingDuringReadbackRetainsReceptionUntilPlaybackHandoff() {
         val r = Rig()
         val event = AlarmEvent("e","r1",1,"a1","AAPL","111.50","100","lte",now,now,now+300000)
         r.before = {
@@ -473,10 +612,16 @@ class SyncEngineTest {
             }
         }
         assertTrue(r.run())
-        assertEquals(listOf("/v1/devices/device","/v1/rules","received","/health"),r.calls)
+        assertEquals(listOf("/v1/devices/device","/v1/rules","/health"),r.calls)
         assertEquals(listOf(event),r.state.ringing)
         assertTrue(r.state.rules.first().serverTriggered)
         assertFalse(r.state.rules.first().monitoring)
+        assertEquals(listOf(ack("received","e")), r.state.pendingAcks)
+        assertFalse(r.engine.pending())
+        r.clear()
+        r.ledger.replaceLocal(AlarmStateMachine.recordPlayback(r.state, now + 1), settings)
+        assertTrue(r.run(false))
+        assertEquals(listOf("received","playback_requested"), r.calls)
         assertTrue(r.state.pendingAcks.isEmpty())
     }
 

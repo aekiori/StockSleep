@@ -91,6 +91,9 @@ class Store:
         self._lock = threading.RLock()
         self._initialized_file = None
         self._live: storage_io.LiveConnection | None = None
+        # Only attempts explicitly returned by their owner may be recovered
+        # while this process is alive. An SDK call can outlive any lease.
+        self._returned: dict[tuple[str, int], storage_delivery.SendResult | None] = {}
         self.on_events_committed: Callable[[], None] | None = None
         self.on_rule: Callable[[sqlite3.Connection, str, RuleWrite, int], None] | None = None
         self.on_trade: Callable[[sqlite3.Connection, TradeTick, int], None] | None = None
@@ -413,21 +416,51 @@ class Store:
             return storage_delivery.event(conn, self.device_id, event_id)
 
     def claim_delivery(self, limit: int = 20) -> list[dict]:
-        with self._transaction() as conn:
-            return storage_delivery.claim(conn, self.device_id, self.clock(), limit)
+        with self._lock:
+            self._finish_returned()
+            claims = []
+            try:
+                with self._transaction() as conn:
+                    claims = storage_delivery.claim(conn, self.device_id, self.clock(), limit)
+            except BaseException:
+                # If COMMIT was ambiguous, reconcile the exact claim before
+                # another attempt can reuse its number after a rollback.
+                for claim in claims:
+                    self.interrupt_delivery(claim["event"]["event_id"], claim["attempt"])
+                raise
+            return claims
 
     def can_send(self, event_id: str) -> bool:
         with self._connection() as conn:
             return storage_delivery.can_send(conn, self.device_id, event_id, self.clock())
 
     def complete_delivery(self, event_id: str, attempt: int, *, message_id: str | None = None,
-                          error_code: str | None = None, resend_ms: int = 5000, skipped: bool = False) -> None:
+                          error_code: str | None = None, resend_ms: int = 5000, skipped: bool = False,
+                          invalid_token: str | None = None) -> None:
+        result = storage_delivery.SendResult(self.clock(), message_id, error_code, resend_ms, skipped, invalid_token)
+        with self._lock:
+            self._returned[event_id, attempt] = result
+            self._finish_returned()
+
+    def interrupt_delivery(self, event_id: str, attempt: int) -> None:
+        # The DB itself may be unavailable. A known receipt takes precedence
+        # over an exception raised while trying to persist that receipt.
+        with self._lock:
+            self._returned.setdefault((event_id, attempt), None)
+
+    def _finish_returned(self) -> None:
+        """Called under _lock. Keep the original result until commit is confirmed."""
+        if not self._returned:
+            return
         with self._transaction() as conn:
-            storage_delivery.complete(conn, self.device_id, event_id, attempt, self.clock(),
-                                      message_id=message_id, error_code=error_code, resend_ms=resend_ms,
-                                      skipped=skipped)
+            now = self.clock()
+            for (event_id, attempt), result in self._returned.items():
+                storage_delivery.complete(conn, self.device_id, event_id, attempt, result, now)
+        self._returned.clear()
 
     def maintain(self) -> None:
+        with self._lock:
+            self._finish_returned()
         with self._transaction() as conn:
             now = self.clock()
             storage_delivery.expire(conn, now)

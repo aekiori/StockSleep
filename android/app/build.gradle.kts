@@ -13,8 +13,8 @@ android {
         applicationId = "com.stocksleep.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.7.0"
         testInstrumentationRunner = "com.stocksleep.app.ConnectionPairingInstrumentation"
         buildConfigField("boolean", "FCM_CONFIGURED", firebaseConfigured.toString())
     }

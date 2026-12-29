@@ -85,12 +85,14 @@ internal fun AlarmEvent.matchesThreshold(): Boolean {
 }
 
 fun AlarmEvent.alertTitle(): String = when {
+    isWatchdog -> "감시 상태를 확인할 수 없어요"
     isLocalTest -> "LOCAL TEST · 기기 알람 시험"
     isTest -> "REMOTE TEST · $symbol ${condition.title}"
     else -> "$symbol ${condition.title}"
 } + conditionIndex?.let { " · 조건 ${it}번" }.orEmpty()
 
 fun AlarmEvent.alertDetails(): String {
+    if (isWatchdog) return "폰 통신과 PC의 시세·발송 상태를 확인해 주세요. 가격 알람 설정은 그대로예요."
     if (isLocalTest) return "기기에서 예약한 시험이에요."
     val basis = if (condition.movement) " · 기준 ${condition.referenceLabel} $${referencePrice}" else ""
     val opening = evidence?.openPrice?.let { " · 시가 $$it" }.orEmpty()

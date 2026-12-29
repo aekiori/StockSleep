@@ -294,12 +294,21 @@ class History:
         )
 
     def covered(self, conn, symbol, start, end) -> bool:
+        """A continuous subscription AND a print in the requested regular interval.
+
+        A peer may be subscribed all night without a single usable observation.
+        Test each dependency independently in reports and previews.
+        """
         if end < start:
             return False
         if conn.execute("SELECT 1 FROM night_gaps WHERE device=? AND test=? AND symbol=? "
                         "AND started<=? AND (ended IS NULL OR ended>?) LIMIT 1",
                         (*self.scope, symbol, end, start)).fetchone():
             return False
-        return bool(conn.execute(
+        if not conn.execute(
             "SELECT 1 FROM night_coverage WHERE device=? AND test=? AND symbol=? AND started<=? AND seen>=? LIMIT 1",
-            (*self.scope, symbol, start, end)).fetchone())
+            (*self.scope, symbol, start, end)).fetchone():
+            return False
+        return bool(conn.execute(
+            "SELECT 1 FROM night_ticks WHERE device=? AND test=? AND symbol=? AND stamp BETWEEN ? AND ? LIMIT 1",
+            (*self.scope, symbol, start * 1_000_000, (end + 1) * 1_000_000 - 1)).fetchone())

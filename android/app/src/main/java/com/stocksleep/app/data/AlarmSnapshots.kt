@@ -72,7 +72,7 @@ internal class SyncStore(
         if (!current(account)) return false
         if (rules.isEmpty() && delivered.isEmpty()) return true
         val latest = state
-        val hits = if (rules.isEmpty()) emptySet() else latest.events.asSequence().filterNot { it.event.isLocalTest }
+        val hits = if (rules.isEmpty()) emptySet() else latest.events.asSequence().filterNot { it.event.isLocalOnly }
             .map { it.event.ruleId to it.event.activationId }.toHashSet()
         val merged = if (rules.isEmpty()) latest.rules else latest.rules.map { row ->
             val reply = rules[row.id] ?: return@map row
